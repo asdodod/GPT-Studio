@@ -46,7 +46,14 @@ assert.deepEqual(codexFiles, await files('vendor/codex'));
 assert.ok(codexFiles.includes('bin/codex.exe'));
 assert.ok(!codexFiles.some(name => privateFiles.test(name) || privateNames.test(name)));
 assert.ok((await files(path.join(resources, 'app.asar.unpacked'))).every(name => payload.includes(name)), 'Unexpected unpacked application file');
-assert.ok((await fs.readdir(resources)).every(name => ['app.asar', 'app.asar.unpacked', 'codex', 'elevate.exe'].includes(name)), 'Unexpected installer resource');
+const resourceNames = await fs.readdir(resources);
+assert.ok(resourceNames.every(name => ['app.asar', 'app.asar.unpacked', 'codex', 'elevate.exe', 'app-update.yml'].includes(name)), 'Unexpected installer resource');
+if (resourceNames.includes('app-update.yml')) {
+  const update = await fs.readFile(path.join(resources, 'app-update.yml'), 'utf8');
+  assert.deepEqual(update.trim().split(/\r?\n/).sort(), [
+    'owner: asdodod', 'provider: github', 'repo: GPT-Studio', 'updaterCacheDirName: gpt-studio-updater'
+  ], 'Unexpected updater configuration');
+}
 const exe = path.join(folder, installer);
 assert.ok((await fs.stat(exe)).size > 1024 * 1024, 'Installer is incomplete');
 const sha256 = createHash('sha256');
