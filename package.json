@@ -1,6 +1,6 @@
 {
   "name": "gpt-studio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "main": "src/main.js",
@@ -16,7 +16,8 @@
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/update-test.ps1",
     "pack": "npm run build",
     "dist": "npm run build",
-    "release:windows": "npm run prepare:viewer && npm run prepare:codex && electron-builder --win nsis --x64 --publish never --config.directories.output=.data/release && node tools/verify-release.mjs"
+    "release:windows": "npm run prepare:viewer && npm run prepare:codex && electron-builder --win nsis zip --x64 --publish never --config.directories.output=.data/release && node tools/verify-release.mjs",
+    "release:signed": "npm run prepare:viewer && npm run prepare:codex && electron-builder --win nsis zip --x64 --publish never --config.win.signExecutable=true --config.forceCodeSigning=true --config.directories.output=.data/release && node tools/verify-release.mjs"
   },
   "devDependencies": {
     "@openai/codex": "0.177.1",

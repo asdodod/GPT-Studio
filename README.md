@@ -8,7 +8,7 @@ Build and inspect Roblox experiences from a Windows desktop chat. GPT Studio con
 
 ## Get started
 
-1. Download **GPTStudio-Setup-0.1.0.exe** from [Releases](https://github.com/asdodod/GPT-Studio/releases/latest). The installer is unsigned. To verify the download, compare the output of `Get-FileHash .\GPTStudio-Setup-0.1.0.exe` in PowerShell with the published `SHA256SUMS.txt`.
+1. Download **GPTStudio-0.1.1-x64.zip** from [Releases](https://github.com/asdodod/GPT-Studio/releases/latest). To verify the download, compare the output of `Get-FileHash .\GPTStudio-0.1.1-x64.zip` in PowerShell with the published `SHA256SUMS.txt`. Extract the entire archive and open **GPT Studio.exe**.
 2. Open **Settings**. Sign in with your own ChatGPT account through the bundled Codex CLI, or configure an OpenRouter API key and model under **Model providers**. For OpenRouter, choose a model that supports tool calls and structured output. Enable image input only if your model supports it.
 3. Open a place in Roblox Studio. In the Assistant settings, enable **Studio as MCP server** under **MCP Servers**.
 4. Click **Connect Studio** in GPT Studio. Choose a model below the message box and start a new chat.
@@ -29,7 +29,7 @@ GPT Studio can edit the open place. Save a copy before large changes. Stopping a
 
 ## Accounts and data
 
-The installer includes the Codex CLI. It contains no signed-in account. The CLI can reuse an existing local login. Model access and usage limits depend on your provider. You can supply an OpenRouter key through Settings or `OPENROUTER_API_KEY`.
+The Windows package includes the Codex CLI. It contains no signed-in account. The CLI can reuse an existing local login. Model access and usage limits depend on your provider. You can supply an OpenRouter key through Settings or `OPENROUTER_API_KEY`.
 
 Chat history and generated assets are stored under `%APPDATA%\gpt-studio`. Prompts, attachments, and relevant tool results may be sent to the selected provider. Optional voice services use your own credentials. Uninstalling the app preserves local data.
 
@@ -50,7 +50,7 @@ Run `npm test` for the automated test suite. Run `npm run smoke` for desktop int
 npm run release:windows
 ```
 
-The Windows installer and its SHA-256 checksum are written to `.data/release`. The build verifies the package contents before reporting success.
+The Windows installer, portable ZIP, and SHA-256 checksums are written to `.data/release`. The build verifies the package contents before reporting success.
 
 ## License
 

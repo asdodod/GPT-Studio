@@ -54,11 +54,13 @@ if (resourceNames.includes('app-update.yml')) {
     'owner: asdodod', 'provider: github', 'repo: GPT-Studio', 'updaterCacheDirName: gpt-studio-updater'
   ], 'Unexpected updater configuration');
 }
-const exe = path.join(folder, installer);
-assert.ok((await fs.stat(exe)).size > 1024 * 1024, 'Installer is incomplete');
-const sha256 = createHash('sha256');
-for await (const chunk of createReadStream(exe)) sha256.update(chunk);
-const digest = sha256.digest('hex');
-await fs.writeFile(path.join(folder, 'SHA256SUMS.txt'), digest + '  ' + installer + '\n');
-console.log(JSON.stringify({ installer, sha256: digest, applicationEntries: payload.length, codexFiles: codexFiles.length }));
-
+const checksums = [];
+for (const file of [installer, 'GPTStudio-' + version + '-x64.zip']) {
+  const artifact = path.join(folder, file);
+  assert.ok((await fs.stat(artifact)).size > 1024 * 1024, 'Incomplete artifact ' + file);
+  const sha256 = createHash('sha256');
+  for await (const chunk of createReadStream(artifact)) sha256.update(chunk);
+  checksums.push(sha256.digest('hex') + '  ' + file);
+}
+await fs.writeFile(path.join(folder, 'SHA256SUMS.txt'), checksums.join('\n') + '\n');
+console.log(JSON.stringify({ checksums, applicationEntries:payload.length, codexFiles:codexFiles.length }));

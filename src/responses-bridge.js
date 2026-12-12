@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const providers = { deepseek: 'https://api.deepseek.com', openrouter: 'https://openrouter.ai/api/v1' };
 const maxBody = 128 * 1024 * 1024;
@@ -68,8 +69,9 @@ async function forwardEvents(stream, response, names) {
   response.end();
 }
 
-export async function startResponsesBridge(provider, key, { fetcher = fetch } = {}) {
+export async function startResponsesBridge(provider, key, { fetcher = fetch, wait = sleep, log = () => {} } = {}) {
   const upstream = providers[provider];
+  let limited = false;
   const token = randomBytes(32).toString('hex');
   const server = createServer(async (request, response) => {
     const abort = new AbortController();
@@ -92,13 +94,30 @@ export async function startResponsesBridge(provider, key, { fetcher = fetch } = 
         }
         mapped = mapResponsesRequest(JSON.parse(Buffer.concat(chunks)), provider);
       }
-      const remote = await fetcher(upstream + relative.pathname + relative.search, {
+      const send = () => fetcher(upstream + relative.pathname + relative.search, {
         method: request.method,
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Accept: request.headers.accept || 'application/json' },
         body: mapped ? JSON.stringify(mapped.body) : undefined,
         signal: abort.signal,
         redirect: 'error'
       });
+      let remote;
+      for (let attempt=1; ; attempt++) {
+        const started = Date.now();
+        remote = await send();
+        log('http', {status:remote.status, attempt, ms:Date.now()-started});
+        if (!inference || provider !== 'openrouter') break;
+        limited = remote.status === 429;
+        if (!limited || attempt >= 3) break;
+        const header = remote.headers.get('retry-after');
+        const requested = header == null ? NaN : /^\d+(\.\d+)?$/.test(header)
+          ? Number(header)*1000 : Date.parse(header)-Date.now();
+        const delayMs = Math.max(1000, Number.isFinite(requested) ? Math.ceil(requested) : 5000*attempt);
+        if (delayMs > 30000) break;
+        await remote.body?.cancel();
+        log('retry',{attempt,delayMs});
+        await wait(delayMs, undefined, {signal:abort.signal});
+      }
       const type = remote.headers.get('content-type') || 'application/json';
       const headers = { 'content-type': type };
       const retryAfter = remote.headers.get('retry-after');
@@ -125,6 +144,7 @@ export async function startResponsesBridge(provider, key, { fetcher = fetch } = 
   return {
     endpoint: 'http://127.0.0.1:' + server.address().port,
     token,
+    get limited() { return limited; },
     close() { server.close(); server.closeAllConnections(); }
   };
 }

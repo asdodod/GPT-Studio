@@ -56,6 +56,8 @@ export async function runSmoke(window, workspace, output) {
   assert.ok(await js("document.querySelector('main').getBoundingClientRect().left < 1"));
   await js("document.getElementById('sidebar-toggle').click()");
   await js("new Promise(r=>setTimeout(r,350))");
+  assert.equal(await js("document.getElementById('logs-open').textContent.length > 0"),true);
+  assert.equal(await js("failureText('exceeded retry limit, last status: 429 Too Many Requests') === t('providerRateLimited')"),true);
   await screenshot('gpt-studio-dark');
   await js("savePreferences({theme:'light',animations:false})");
   assert.equal(await js("getComputedStyle(document.querySelector('#welcome img')).animationName"),"none");

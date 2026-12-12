@@ -31,3 +31,43 @@ test('Session with a partial Studio catalog never sends turn/start to a model',a
  const session=startCodexSession({cli:{file:'fake',prefix:[]},studio:'fake',assets:'fake',threadId:'existing',cwd,prompt:'Fix the game',responseSchema:schema},()=>{},result=>closed.push(result),{discoverMcp:async()=>[],createClient:()=>fake});
  try{for(let i=0;i<250&&!closed.length;i++)await new Promise(r=>setTimeout(r,5));assert.equal(closed.length,1);assert.equal(closed[0].code,1);assert.equal(closed[0].messageKey,'STUDIO_CATALOG_INCOMPLETE');assert.equal(turns,0);assert.equal(reloads,1);}finally{session.close();}
 });
+
+test('OpenRouter stops identical Studio discovery loops but permits progress between calls',async t=>{
+  await fs.mkdir('.data/tests',{recursive:true});
+  const cwd=await fs.mkdtemp(path.resolve('.data/tests/loop-'));
+  t.after(()=>fs.rm(cwd,{recursive:true,force:true}));
+  const schema=path.join(cwd,'schema.json');
+  await fs.writeFile(schema,'{}');
+  let notify, turns=0;
+  const events=[];
+  const result=await new Promise(resolve=>{
+    const session=startCodexSession({cli:{file:'fake',prefix:[]},provider:'openrouter',studio:'fake',model:'test/model',env:{},cwd,prompt:'Inspect',assets:'fake',responseSchema:schema},e=>events.push(e),resolve,{
+      discoverMcp:async()=>[],
+      createResponsesBridge:async()=>({endpoint:'http://127.0.0.1',token:'test',close(){}}),
+      createClient:(_,args,hooks)=>{
+        assert.match(args.find(a=>a.startsWith('mcp_servers.Roblox_Studio=')),/required=false/);
+        notify=hooks.onNotification;
+        return {close(){},notify(){},async request(method){
+          if(method==='initialize')return {};
+          if(method==='thread/start')return {thread:{id:'t'}};
+          if(method==='mcpServerStatus/list')return fixture([full]).request(method,{});
+          if(method==='turn/start'){
+            turns++;
+            setImmediate(()=>{
+              for(const [i,tool] of ['list_roblox_studios','get_studio_state','list_roblox_studios','list_roblox_studios','list_roblox_studios'].entries()){
+                notify('item/completed',{threadId:'t',item:{id:String(i),type:'mcpToolCall',server:'Roblox_Studio',tool,result:{content:[]}}});
+              }
+            });
+            return {turn:{id:'turn'}};
+          }
+          throw Error(method);
+        }};
+      }
+    });
+    const timeout=setTimeout(()=>session.close(),2000);
+    t.after(()=>clearTimeout(timeout));
+  });
+  assert.equal(result.messageKey,'STUDIO_LOOP');
+  assert.equal(turns,1);
+  assert.equal(events.filter(e=>e.type==='item.completed').length,4);
+});

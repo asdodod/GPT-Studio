@@ -67,6 +67,12 @@ function installHandlers() {
   });
   handle('status', () => workspace.status());
   handle('models-list', ({ refresh }) => workspace.getModels(!!refresh));
+  handle('logs-open', async () => {
+    const dir = path.join(workspace.data, 'logs');
+    await fs.mkdir(dir, {recursive:true});
+    const error = await shell.openPath(dir);
+    if (error) throw new Error(error);
+  });
   handle('chat-data-open', async () => { const error = await shell.openPath(path.join(workspace.data, 'chats')); if (error) throw new Error(error); });
   handle('studio-check', () => workspace.checkStudio());
   handle('chat-list', () => workspace.listChats());

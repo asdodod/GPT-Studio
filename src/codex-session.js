@@ -39,10 +39,20 @@ export function startCodexSession(options, onEvent, onClose, {
   let environmentReferences=options.environmentReferences || [];
   const failures=new FailureReview();let errorsReviewed=0,errorPasses=0;
   const completedItems = new Set();
+  let lastList, repeated = 0;
+  const log = options.log || (()=>{});
   const ownedPlaytests=new Set();
   const summaries=new ReasoningSummaryStream(onEvent);
   function finish(result) {
     if (finished) return; finished = true; clearTimeout(stopTimer); vision?.close();
+    if (result.code === 1 && options.provider === 'openrouter' && (providerBridge?.limited || /429 Too Many Requests/i.test(result.error || ''))) {
+      result.messageKey = 'OPENROUTER_LIMIT';
+      log('rate.limit');
+    }
+    if (result.code === 1 && /Roblox_Studio.*(?:handshak|initialize response)/is.test(result.error || '')) {
+      result.messageKey = 'STUDIO_HANDSHAKE';
+      log('handshake');
+    }
     summaries.finish(result.code===0?'completed':result.code===130?'interrupted':'incomplete');
     client?.close();
     providerBridge?.close();
@@ -160,6 +170,7 @@ export function startCodexSession(options, onEvent, onClose, {
     }
   }
   function acceptedCorrection(input){
+    repeated = 0;
     latestTask=(latestTask+'\nLATEST USER CORRECTION:\n'+input.prompt).slice(-6000);
     if(input.environmentReferences?.length) environmentReferences=input.environmentReferences;
     if (production && isStoryOnlyRequest(input.prompt)) production=null;
@@ -186,6 +197,17 @@ export function startCodexSession(options, onEvent, onClose, {
         return;
       }
       const item=normalizeItem(params.item);
+      if (options.provider === 'openrouter' && method === 'item/completed') {
+        if (item.type === 'mcp_tool_call' && item.server === 'Roblox_Studio' && item.tool === 'list_roblox_studios') {
+          const signature = JSON.stringify([item.arguments,item.result,item.error]);
+          repeated = signature === lastList ? repeated + 1 : 1;
+          lastList = signature;
+          if (repeated >= 3) {
+            log('studio.loop', {count:repeated});
+            return finish({code:1, messageKey:'STUDIO_LOOP'});
+          }
+        } else if (['mcp_tool_call','command_execution','file_change'].includes(item.type)) repeated = 0;
+      }
       if(method==='item/completed')observe(item);
       let structured=false;if(item.type==='agent_message'){try{structured=typeof JSON.parse(item.text)?.response==='string';}catch{}}
       if((production||vision||failures.revision>0)&&item.type==='agent_message'&&(item.phase==='final_answer'||structured)){if(method==='item/completed')heldFinal=item;return;}
@@ -204,6 +226,7 @@ export function startCodexSession(options, onEvent, onClose, {
   let outputSchema;
   async function startTurn(input) {
     completion = null;
+    repeated = 0;
     const result = await client.request('turn/start', { threadId, input, ...(options.model ? { model: options.model } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(options.provider === 'deepseek' || options.provider === 'openrouter' ? {} : { summary:'concise' }), outputSchema });
     // A very short turn can complete before the request acknowledgement.
     if (!completion) turnId = result.turn.id;
@@ -220,24 +243,28 @@ export function startCodexSession(options, onEvent, onClose, {
     }
     if (options.provider === 'deepseek' || options.provider === 'openrouter') {
       const variable = PROVIDER_KEYS[options.provider];
-      providerBridge = await createResponsesBridge(options.provider, env[variable]);
+      providerBridge = await createResponsesBridge(options.provider, env[variable], {log});
       if (stopped || finished) { providerBridge.close(); return; }
       env = { ...env, [variable]: providerBridge.token };
     }
-    client = createClient(options.cli, buildConfigArgs({ ...options, inheritedServers, providerCatalog, providerEndpoint: providerBridge?.endpoint }), { cwd: options.cwd, env, onNotification: notification, onExit: error => finish({ code: stopped ? 130 : 1, error: error.message }) });
+    // Let the thread start even during Studio's handshake. The catalog check
+    // below still blocks an editing turn until the actual tools are available.
+    client = createClient(options.cli, buildConfigArgs({ ...options, studioOptional:true, inheritedServers, providerCatalog, providerEndpoint: providerBridge?.endpoint }), { cwd: options.cwd, env, onNotification: notification, onExit: error => finish({ code: stopped ? 130 : 1, error: error.message }) });
     await client.request('initialize', { clientInfo: { name: 'gpt_studio', title: 'GPT Studio', version: options.version || packageInfo.version }, capabilities: {} });
     client.notify('initialized');
     outputSchema = JSON.parse(await fs.readFile(options.responseSchema, 'utf8'));
     const params = { cwd: options.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', ...(options.model ? { model: options.model } : {}), developerInstructions: `${INSTRUCTIONS}\n${options.builderPrompt || ''}\n${options.designPrompt || ''}\n${options.animationPrompt || ''}\n${options.gameplayPrompt || ''}\nAuto playtest: ${options.autoPlaytest ? 'enabled' : 'disabled'}.\nUser follow-up messages during a turn steer the current task. Apply corrections promptly, preserving the original objective unless the user changes or cancels it.` };
     if (options.vision === false) params.developerInstructions += '\nThis session accepts text only. Avoid calls returning images. Verify what you can through textual Studio state and report that visual verification is unavailable.';
+    if(options.provider === 'openrouter') params.developerInstructions += '\nReuse Studio discovery results. Once a place is identified, inspect its state instead of repeating the plan or listing the same places. Ask for a place only if ambiguous.';
     const result = await client.request(options.threadId ? 'thread/resume' : 'thread/start', options.threadId ? { ...params, threadId: options.threadId, excludeTurns: true } : params);
     threadId = result.thread.id;
     if (options.provider !== 'claude') onEvent({ type: 'thread.started', thread_id: threadId });
     if (stopped) throw new Error('Task stopped');
     let connection;
     if (options.studio) {
-      try { connection = await ensureStudioTools(client,threadId,{cancelled:()=>stopped||finished}); }
+      try { connection = await ensureStudioTools(client,threadId,{cancelled:()=>stopped||finished}); log('studio.ready',{count:connection.tools.length}); }
       catch (error) {
+        log('studio.unavailable');
         if (!options.studioOptional || stopped || finished) throw error;
       }
     }

@@ -7,6 +7,7 @@ let claudePhase = '';
 let seenMessages = new Set(), renderedChat = null;
 let actionPages = new Map();
 const liveSummaries = new Map();
+let providerWait, waitTimer;
 const planImages=new Map();
 function planImage(id){
   if(!planImages.has(id)){
@@ -244,7 +245,8 @@ function updateBusy() {
   state.busy = state.chats.some(c => c.running);
   $('working').hidden = !running; $('send').hidden = false; $('stop').hidden = !running; $('send').disabled = (state.busy && !running) || !!state.importing || state.sending;
   $('send').title = t(running ? 'correct' : 'send'); $('send').setAttribute('aria-label', $('send').title);
-  $('working-label').textContent = t('thinking');
+  const seconds = providerWait && providerWait.chatId === state.current?.id ? Math.ceil((providerWait.until-Date.now())/1000) : 0;
+  $('working-label').textContent = seconds > 0 ? t('providerWaiting',{seconds}) : t('thinking');
   const id = modelForChat();
   const selected = modelCatalog.find(m => m.model === id);
   const label = id === 'openrouter' ? 'OpenRouter · ' + (state.current?.providerSelection?.model || state.settings.openRouterModel)
@@ -491,6 +493,7 @@ $('openrouter-vision').onchange = () => savePreferences({ openRouterVision: $('o
 $('model-label').onclick = () => { if ($('model-picker').hidden) openModelPicker().catch(showError); else closeModelPicker(); };
 $('models-refresh').onclick = () => openModelPicker(true).catch(showError);
 $('model-effort').onchange = () => savePreferences({ effort: $('model-effort').value }).catch(showError);
+$('logs-open').onclick = () => invoke('logs-open').catch(showSettingsError);
 $('history-open').onclick = () => invoke('chat-data-open').catch(showSettingsError);
 $('studio-status').onclick = () => { openSettings(); checkStudio().catch(showSettingsError); };
 $('studio-check').onclick = () => checkStudio().catch(showSettingsError);
@@ -571,6 +574,17 @@ if (api.customFrame) {
 }
 let refreshPending = false;
 api.onEvent(event => {
+  if (event.type === 'provider.wait') {
+    clearInterval(waitTimer);
+    providerWait={chatId:event.chatId,until:Date.now()+event.seconds*1000};
+    updateBusy();
+    waitTimer=setInterval(()=>{
+      if(Date.now()>=providerWait.until){clearInterval(waitTimer);providerWait=null;}
+      updateBusy();
+    },1000);
+    return;
+  }
+  if (event.type === 'chat.finished' && providerWait?.chatId === event.chatId) {clearInterval(waitTimer);providerWait=null;}
   if (event.type === 'window.state') return syncWindowButton(event.maximized);
   if (event.type === 'auth.output') return;
   if (event.type === 'auth.finished') { modelCatalogLoaded = false; modelCatalog = []; invoke('status').then(s => { state.status = s; renderStatus(); updateBusy(); }).catch(showError); return; }

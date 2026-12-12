@@ -123,7 +123,7 @@ export function responsesProviderConfig(provider, catalog, endpoint) {
       '-c', 'model_provider="gpt_studio_openrouter"',
       '-c', 'features.code_mode=false',
       ...(catalog ? ['-c', 'model_catalog_json=' + JSON.stringify(catalog)] : []),
-      '-c', `model_providers.gpt_studio_openrouter={name="OpenRouter",base_url=${JSON.stringify(endpoint || 'https://openrouter.ai/api/v1')},wire_api="responses",auth={command=${JSON.stringify(auth.command)},args=${JSON.stringify(auth.args)}}}`
+      '-c', `model_providers.gpt_studio_openrouter={name="OpenRouter",request_max_retries=0,stream_max_retries=0,base_url=${JSON.stringify(endpoint || 'https://openrouter.ai/api/v1')},wire_api="responses",auth={command=${JSON.stringify(auth.command)},args=${JSON.stringify(auth.args)}}}`
     ];
   }
   return provider === 'codex' ? ['-c', 'model_provider="openai"'] : [];

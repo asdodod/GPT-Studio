@@ -200,3 +200,62 @@ test('Claude tool results keep the arguments, errors and structured image conten
   assert.deepEqual(events[1].item.result.content, [image]);
   assert.equal(events[1].item.status, 'completed');
 });
+
+test('OpenRouter retries only upstream 429 with Retry-After, retaining the exact tool history', async t => {
+  const bodies=[], delays=[];
+  const bridge=await startResponsesBridge('openrouter','test',{
+    wait:async ms=>delays.push(ms),
+    fetcher:async (_,opts)=>{
+      bodies.push(opts.body);
+      return bodies.length===1?Response.json({error:{message:'busy'}},{status:429,headers:{'Retry-After':'3'}}):Response.json({output:[]});
+    }
+  });
+  t.after(()=>bridge.close());
+  const r=await fetch(bridge.endpoint+'/responses',{method:'POST',headers:{Authorization:'Bearer '+bridge.token},body:JSON.stringify({input:[{type:'function_call_output',call_id:'r',output:'ok'}]})});
+  assert.equal(r.status,200);
+  assert.deepEqual(delays,[3000]);
+  assert.equal(bodies[0],bodies[1]);
+  assert.equal(bridge.limited,false);
+});
+
+test('OpenRouter limits retries and never shortens long Retry-After or retries a billing failure',async t=>{
+  for(const [status,delay,count] of [[429,null,3],[429,'180',1],[402,null,1]]) {
+    let calls=0;
+    const b=await startResponsesBridge('openrouter','test',{wait:async()=>{},fetcher:async()=>{
+      calls++;
+      return Response.json({error:{message:'busy'}},{status,headers:delay?{'retry-after':delay}:{}});
+    }});
+    t.after(()=>b.close());
+    const r=await fetch(b.endpoint+'/responses',{method:'POST',headers:{Authorization:'Bearer '+b.token},body:'{}'});
+    assert.equal(r.status,status);
+    assert.equal(calls,count);
+    assert.equal(b.limited,status===429);
+  }
+});
+
+test('Greeting skips broken Studio discovery and a subsequent edit still requires Studio',async t=>{
+ const data=await fs.mkdtemp(path.join(os.tmpdir(),'gpt-greeting-'));
+ t.after(()=>fs.rm(data,{recursive:true,force:true,maxRetries:5}));
+ let probes=0;
+ const w=new Workspace({data,resolveCodex:async()=>({file:'test',prefix:[]}),resolveStudio:async()=>{probes++;return null},run(o,event,end){
+   assert.equal(o.studio,null);assert.equal(o.visualReview,false);end({code:0});return {};
+ }});
+ await w.init();
+ const c=await w.createChat();
+ await w.send(c.id,'привет!');
+ await w.jobs.get(c.id)?.done;
+ assert.equal(probes,0);
+ await assert.rejects(w.send(c.id,'Build a map'),/MCP/);
+ assert.equal(probes,1);
+});
+
+test('Diagnostic logs drop all user payloads and credentials',async t=>{
+ const {taskLog}=await import('../src/task-log.js');
+ const data=await fs.mkdtemp(path.join(os.tmpdir(),'gpt-diagnostics-'));
+ t.after(()=>fs.rm(data,{recursive:true,force:true,maxRetries:5}));
+ const log=taskLog(data,'openrouter');
+ await log('http',{status:429,text:'PRIVATE',key:'PRIVATE',attempt:'PRIVATE'});
+ const line=await fs.readFile(path.join(data,'logs','studio.jsonl'),'utf8');
+ assert.ok(!line.includes('PRIVATE'));
+ assert.equal(JSON.parse(line).status,429);
+});

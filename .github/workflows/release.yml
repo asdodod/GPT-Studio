@@ -24,6 +24,7 @@ jobs:
           name: GPT-Studio-Windows
           path: |
             .data/release/GPTStudio-Setup-*.exe
+            .data/release/GPTStudio-*-x64.zip
             .data/release/SHA256SUMS.txt
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -32,13 +33,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check for an existing release
+        id: release_status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.release_status.outputs.exists != 'true'
         with:
           name: GPT-Studio-Windows
           path: dist
       - uses: softprops/action-gh-release@v2
+        if: steps.release_status.outputs.exists != 'true'
         with:
           files: |
             dist/GPTStudio-Setup-*.exe
+            dist/GPTStudio-*-x64.zip
             dist/SHA256SUMS.txt
           generate_release_notes: true

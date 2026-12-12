@@ -115,6 +115,11 @@ const translations = {
   }
 };
 const notices = {
+  logs: ['Журнал диагностики','Diagnostic logs'],
+  STUDIO_LOOP: ['Модель трижды запросила один и тот же список Studio. Задача остановлена для экономии запросов. Проверьте активный проект или выберите другую модель.', 'The model requested the same Studio list three times. Stopped to save requests. Check the active place or choose another model.'],
+  STUDIO_HANDSHAKE: ['Studio закрыл соединение MCP при запуске. Откройте проект, включите MCP и нажмите «Подключить Studio».', 'Studio closed the MCP connection during startup. Open a place, enable MCP and click Connect Studio.'],
+  providerWaiting: ['OpenRouter · 429 · повтор через {seconds} с','OpenRouter · 429 · retry in {seconds}s'],
+  OPENROUTER_LIMIT: ['OpenRouter вернул 429. Лимит запросов модели исчерпан. Повторите позже или выберите другую модель в новом чате.', 'OpenRouter returned 429. The model is rate limited. Try later or select a different model in a new chat.'],
   STUDIO_CATALOG_INCOMPLETE: [
     'Studio MCP загрузил неполный список инструментов. Недоступны: {tools}. Откройте нужный проект в Roblox Studio, проверьте подключение MCP и повторите сообщение. Запрос к модели ещё не отправлен.',
     'Studio MCP loaded an incomplete tool list. Unavailable tools: {tools}. Open the intended place in Roblox Studio, check the MCP connection, and retry. No request was sent to the model.'
@@ -212,6 +217,8 @@ function failureText(error, fallback = 'operationFailed') {
   const text = typeof error === 'string' ? error : error?.message || error?.text || '';
   const withDetail = (heading, detail) => detail ? heading + '\n\n' + detail.trim().slice(0, 750) : heading;
   if (error?.messageKey) return withDetail(t(error.messageKey, error.messageArgs), error.diagnostic);
+  if (/Roblox_Studio.*(?:handshak|initialize response)/is.test(text)) return t('STUDIO_HANDSHAKE');
+  if (/\b429\b.*too many requests/i.test(text)) return t('providerRateLimited');
   if (knownMessage(text)) return t(text);
   if (Object.values(translations).some(dictionary => dictionary.taskStoppedNotice === text)) return t('taskStoppedNotice');
   const oldCatalog = /^Studio MCP подключён с неполным каталогом\. Недоступны: ([^.]+)\./u.exec(text);

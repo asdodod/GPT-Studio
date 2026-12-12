@@ -1,3 +1,4 @@
+import { taskLog } from './task-log.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATA, ROOT, atomicJson, findCodex, findStudioMcp, findBlender, contained } from './runtime.js';
@@ -207,8 +208,12 @@ export class Workspace {
     const knowledgeQuery = [...chat.messages.filter(message=>message.role==='user').slice(-2).map(message=>message.text || ''),text].join('\n');
     const shortProduction = isShortProductionRequest(text);
     const shortTask = shortProduction || isShortRequest(knowledgeQuery);
-    const studio = await this.resolveStudio();
-    if (!studio && !shortTask) throw new Error('Установите Roblox Studio. Официальный MCP-сервер не найден.');
+    const greeting = !attachmentIds.length && /^(?:hi|hello|hey|привет|здравствуй(?:те)?|ку|алло|ало|ау|тест|test)[.!?\s]*$/iu.test(text.trim());
+    const log = taskLog(this.data, provider);
+    log('start');
+    const studio = greeting ? null : await this.resolveStudio();
+    if (!studio && !shortTask && !greeting) log('studio.unavailable');
+    if (!studio && !shortTask && !greeting) throw new Error('Установите Roblox Studio. Официальный MCP-сервер не найден.');
     const attachments = attachmentIds.map(id => { const a = this.attachments.get(id); if (!a) throw new Error('Attachment not found'); return a; });
     if (!vision && attachments.some(a => a.kind === 'image')) throw new Error('PROVIDER_TEXT_ONLY');
     const { cwd, images, files } = await stageAttachments(this.data, chat.id, attachments);
@@ -237,6 +242,14 @@ export class Workspace {
       const env = { ...withoutProviderKeys(process.env), STUDIO_CODEX_DATA: this.data };
       if (key) env[PROVIDER_KEYS[provider]] = key;
       const options = { cli, studio, assets: this.assets, cwd, threadId: chat.threadId, model, effort, provider, vision, providerCatalog: this.providerCatalog, autoPlaytest: this.settings.autoPlaytest, language:this.settings.language,visualReview:needsVisualReview(knowledgeQuery,images.length>0), prompt: text.trim() || (this.settings.language === 'en' ? 'Inspect the attachments.' : 'Посмотри вложения.'), builderPrompt, designPrompt, animationPrompt, gameplayPrompt, responseSchema: this.responseSchema, images, attachedFiles: files, designReference, env };
+      options.log = (event, fields) => {
+        log(event, fields);
+        if (event === 'retry') this.emit({type:'provider.wait',chatId:id,seconds:Math.ceil(fields.delayMs/1000)});
+      };
+      if (greeting) {
+        options.visualReview = false;
+        options.builderPrompt = options.designPrompt = options.animationPrompt = options.gameplayPrompt = '';
+      }
       options.environmentReferences = environmentReferences;
       if (environmentReferences.length) options.visualReview = true;
       if (shortTask && !/roblox studio|в студи[ию]|place\b/i.test(text)) {
@@ -254,6 +267,7 @@ export class Workspace {
         }).catch(e => this.emit({ type: 'app.error', message: e.message }));
       };
       const closed = result => {
+        log(job.stopped ? 'stopped' : result.code ? 'failed' : 'success');
         job.ending = true;
         job.queue = job.queue.then(async () => {
           if (result.code && !job.failed) await this.store.append(chat, {
