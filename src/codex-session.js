@@ -1,3 +1,4 @@
+import packageInfo from '../package.json' with { type: 'json' };
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AppServerClient } from './app-server.js';
@@ -224,7 +225,7 @@ export function startCodexSession(options, onEvent, onClose, {
       env = { ...env, [variable]: providerBridge.token };
     }
     client = createClient(options.cli, buildConfigArgs({ ...options, inheritedServers, providerCatalog, providerEndpoint: providerBridge?.endpoint }), { cwd: options.cwd, env, onNotification: notification, onExit: error => finish({ code: stopped ? 130 : 1, error: error.message }) });
-    await client.request('initialize', { clientInfo: { name: 'gpt_studio', title: 'GPT Studio', version: options.version || '0.1.5' }, capabilities: {} });
+    await client.request('initialize', { clientInfo: { name: 'gpt_studio', title: 'GPT Studio', version: options.version || packageInfo.version }, capabilities: {} });
     client.notify('initialized');
     outputSchema = JSON.parse(await fs.readFile(options.responseSchema, 'utf8'));
     const params = { cwd: options.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', ...(options.model ? { model: options.model } : {}), developerInstructions: `${INSTRUCTIONS}\n${options.builderPrompt || ''}\n${options.designPrompt || ''}\n${options.animationPrompt || ''}\n${options.gameplayPrompt || ''}\nAuto playtest: ${options.autoPlaytest ? 'enabled' : 'disabled'}.\nUser follow-up messages during a turn steer the current task. Apply corrections promptly, preserving the original objective unless the user changes or cancels it.` };

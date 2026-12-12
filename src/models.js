@@ -1,3 +1,4 @@
+import packageInfo from '../package.json' with { type: 'json' };
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { findCodex } from './runtime.js';
@@ -29,7 +30,7 @@ export async function listModels(cliOverride) {
     try { send({ id, method, params }); } catch (e) { clearTimeout(timer); pending.delete(id); reject(e); }
   });
   try {
-    await request('initialize', { clientInfo: { name: 'gpt_studio', title: 'GPT Studio', version: '0.1.3' }, capabilities: {} });
+    await request('initialize', { clientInfo: { name: 'gpt_studio', title: 'GPT Studio', version: packageInfo.version }, capabilities: {} });
     send({ method: 'initialized', params: {} });
     const models = []; let cursor = null;
     for (let page = 0; page < 10; page++) {
