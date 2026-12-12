@@ -1,0 +1,44 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run release:windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GPT-Studio-Windows
+          path: |
+            .data/release/GPTStudio-Setup-*.exe
+            .data/release/SHA256SUMS.txt
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GPT-Studio-Windows
+          path: dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/GPTStudio-Setup-*.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

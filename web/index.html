@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>GPT Studio</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand"><img src="../assets/gpt-studio.png" alt="" width="25" height="25"><span>GPT Studio</span><button id="sidebar-close" class="icon mobile" data-i18n-label="close">‹</button></div>
+    <button id="new-chat" class="nav-button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="newChat"></span><kbd>Ctrl N</kbd></button>
+    <label class="search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input id="search" data-i18n-placeholder="search" aria-label="Search"></label>
+    <div class="sidebar-scroll"><div class="section-label" data-i18n="chats"></div><div id="chat-list"></div></div>
+    <div class="sidebar-bottom"><button id="settings-open" class="nav-button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4l.6 2.4 2.1 1.2 2.5-.6 2 3.5-1.8 1.9v3.2l1.8 1.9-2 3.5-2.5-.6-2.1 1.2L14 22h-4l-.6-2.4-2.1-1.2-2.5.6-2-3.5 1.8-1.9v-3.2L2.8 8.5l2-3.5 2.5.6 2.1-1.2ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0"/></svg><span data-i18n="settings"></span><span id="account-dot" class="dot"></span></button></div>
+  </aside>
+  <main>
+    <header><div class="header-left"><button id="sidebar-toggle" class="icon" data-i18n-title="menu"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM9 4v16"/></svg></button><span id="chat-title"></span></div><div class="header-right"><button id="studio-status" class="quiet"><span class="dot"></span><span data-i18n="connectStudio"></span></button><button id="assets-open" class="quiet" data-i18n-title="models"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h8l2 3h10v13H2ZM2 10h20"/></svg><span data-i18n="models"></span></button><button id="chat-menu" class="icon" data-i18n-title="chatActions">···</button>
+      <div id="window-controls" hidden>
+        <button data-window="minimize" data-i18n-title="minimizeWindow"><svg viewBox="0 0 16 16"><path d="M2 8h12"/></svg></button>
+        <button data-window="toggle" data-i18n-title="maximizeWindow"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 5V3.5Q5 2 6.5 2h6Q14 2 14 3.5v6q0 1.5-1.5 1.5H11M4 5h5q2 0 2 2v5q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z"/></svg></button>
+        <button data-window="close" data-i18n-title="closeWindow"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13"/></svg></button>
+      </div>
+    </div></header>
+    <section id="conversation" aria-live="polite">
+      <div id="welcome"><img src="prism.svg" alt=""><h1 data-i18n="welcome"></h1></div>
+      <div id="messages"></div><div id="working" hidden><span class="working-dot"></span><span id="working-label"></span></div>
+    </section>
+    <div class="composer-wrap"><div id="error" role="alert" hidden></div><div id="attachments"></div><form id="composer"><textarea id="prompt" rows="2" data-i18n-placeholder="placeholder" aria-label="Message"></textarea><div class="composer-toolbar"><div><button id="attach" type="button" class="icon" data-i18n-title="attach"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button><button id="model-label" type="button" class="model-trigger" aria-haspopup="dialog" aria-expanded="false"></button></div><div class="composer-actions"><button id="send" class="send-button" type="submit" data-i18n-title="send"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V3m-8 8 8-8 8 8"/></svg></button><button id="stop" class="send-button" type="button" data-i18n-title="stop" hidden>■</button></div></div></form><div class="suggestions"><button type="button" data-prompt-key="inspectPrompt"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span data-i18n="inspect"></span></button><button type="button" data-prompt-key="buildPrompt"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19l8-14 8 14ZM14 12l3-4 6 11h-5M7 10l3 2 2-2"/></svg><span data-i18n="build"></span></button><button type="button" data-prompt-key="modelPrompt"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg><span data-i18n="model3d"></span></button></div></div>
+  </main>
+  <dialog id="settings">
+    <div class="dialog-header"><h2 data-i18n="settings"></h2><button class="icon" data-close="settings" data-i18n-title="close">×</button></div>
+    <div class="settings-tabs" role="tablist" data-i18n-title="settings">
+      <button id="settings-general-tab" type="button" role="tab" aria-controls="settings-general" aria-selected="true" data-i18n="generalSettings"></button>
+      <button id="settings-providers-tab" type="button" role="tab" aria-controls="provider-settings" aria-selected="false" tabindex="-1" data-i18n="providers"></button>
+    </div>
+    <div class="dialog-body">
+      <div id="settings-general" role="tabpanel" aria-labelledby="settings-general-tab">
+      <section class="setting-section"><h3 data-i18n="connections"></h3>
+        <div class="setting-row"><div><strong>Codex</strong><p id="auth-text" class="muted"></p></div><button id="login" class="button" data-i18n="login"></button></div>
+        <div class="setting-row" id="claude-connection-row" hidden><div><strong>Claude Code</strong><p id="claude-connection-status" class="muted" aria-live="polite"></p></div><button id="claude-connect" class="button" type="button"></button></div>
+        <p class="muted connection-note" id="one-engine" data-i18n="oneEngine" hidden></p>
+        <details class="claude-key-settings" id="claude-key-settings" hidden><summary data-i18n="claudeApiKey"></summary>
+          <p class="muted" id="claude-status"></p>
+          <div class="provider-key-row"><input id="claude-key" type="password" autocomplete="off" data-i18n-placeholder="apiKey"><button type="button" class="button" data-provider-save="claude" data-i18n="saveKey"></button><button type="button" class="button" data-provider-clear="claude" data-i18n="clearKey" hidden></button></div>
+        </details>
+        <div class="setting-row"><strong>Roblox Studio</strong><button id="studio-check" class="button" data-i18n="connect"></button></div><p id="studio-result" class="connection-result" hidden></p>
+        <div class="setting-row"><div><strong>Blender</strong><p id="blender-text" class="muted"></p></div><button id="blender-pick" class="button" data-i18n="select"></button></div>
+        <div class="links"><button id="codex-download" data-link="codex">Codex ↗</button><button id="studio-download" data-link="studio">Roblox Studio ↗</button><button id="blender-download" data-link="blender">Blender ↗</button></div>
+      </section>
+      <section class="setting-section"><h3 data-i18n="appearance"></h3>
+        <label class="setting-row"><strong data-i18n="language"></strong><select id="language"><option value="ru">Русский</option><option value="en">English</option></select></label>
+        <label class="setting-row"><strong data-i18n="theme"></strong><select id="theme"><option value="dark" data-i18n="dark"></option><option value="light" data-i18n="light"></option><option value="system" data-i18n="system"></option></select></label>
+        <label class="setting-row"><strong data-i18n="animations"></strong><input type="checkbox" id="animations"></label>
+        <label class="setting-row"><strong data-i18n="autoTest"></strong><input type="checkbox" id="auto-playtest"></label>
+        <label class="setting-row"><strong data-i18n="detail"></strong><input type="checkbox" id="builder-enabled"></label>
+        <div class="setting-row"><strong data-i18n="builderPrompt"></strong><button id="builder-open" class="button">↗</button></div>
+        <label class="setting-row"><strong data-i18n="uiDesign"></strong><input type="checkbox" id="design-enabled"></label>
+        <label class="setting-row"><strong data-i18n="guiStyle"></strong><select id="gui-style"></select></label>
+        <div class="setting-row"><strong data-i18n="designPrompt"></strong><button id="design-open" class="button" data-i18n-title="designPrompt">↗</button></div>
+        <div class="setting-row"><strong data-i18n="history"></strong><button id="history-open" class="button" data-i18n="openFolder"></button></div>
+      </section>
+      <details class="setting-section" id="render-settings"><summary data-i18n="renderSettings"></summary>
+        <label class="setting-row"><strong data-i18n="renderPreset"></strong><select id="render-preset"><option value="studio" data-i18n="renderStudio"></option><option value="vivid" data-i18n="renderVivid"></option><option value="clean" data-i18n="renderClean"></option></select></label>
+        <label class="setting-row"><strong data-i18n="renderLighting"></strong><select id="render-lighting"><option value="auto" data-i18n="renderAuto"></option><option value="soft" data-i18n="renderSoft"></option><option value="crisp" data-i18n="renderCrisp"></option><option value="rim" data-i18n="renderRim"></option><option value="flat" data-i18n="renderFlat"></option></select></label>
+        <label class="setting-row"><strong data-i18n="renderOutline"></strong><input type="checkbox" id="render-outline"></label>
+        <label class="setting-row"><strong data-i18n="renderHalo"></strong><input type="checkbox" id="render-halo"></label>
+        <label class="setting-row"><strong data-i18n="renderSparkles"></strong><input type="checkbox" id="render-sparkles"></label>
+        <label class="setting-row"><strong data-i18n="renderGlow"></strong><input type="checkbox" id="render-glow"></label>
+        <label class="setting-row"><strong data-i18n="renderGloss"></strong><input type="checkbox" id="render-gloss"></label>
+        <p class="muted" data-i18n="renderScope"></p>
+      </details>
+      <pre id="auth-log" class="diagnostic" hidden></pre>
+      </div>
+      <section id="provider-settings" role="tabpanel" aria-labelledby="settings-providers-tab" hidden>
+        <div class="provider-setting" id="deepseek-settings" hidden>
+          <strong>DeepSeek</strong><p class="muted" id="deepseek-status"></p>
+          <div class="provider-key-row"><input id="deepseek-key" type="password" autocomplete="off" data-i18n-placeholder="apiKey"><button type="button" class="button" data-provider-save="deepseek" data-i18n="saveKey"></button><button type="button" class="button" data-provider-clear="deepseek" data-i18n="clearKey" hidden></button></div>
+        </div>
+        <div class="provider-setting">
+          <strong>OpenRouter</strong><p class="muted" id="openrouter-status"></p>
+          <div class="provider-key-row"><input id="openrouter-key" type="password" autocomplete="off" data-i18n-placeholder="apiKey"><button type="button" class="button" data-provider-save="openrouter" data-i18n="saveKey"></button><button type="button" class="button" data-provider-clear="openrouter" data-i18n="clearKey" hidden></button></div>
+          <label class="setting-row"><span data-i18n="openRouterModel"></span><input id="openrouter-model" type="text" spellcheck="false" maxlength="250"></label>
+          <label class="setting-row"><span data-i18n="openRouterVision"></span><input id="openrouter-vision" type="checkbox"></label>
+          <div class="links"><button type="button" data-link="openrouter" data-i18n="openRouterCatalog"></button></div>
+        </div>
+      </section>
+      <div id="settings-error" class="error-text" role="alert"></div>
+    </div><div class="dialog-footer"><button id="settings-save" class="button primary" data-i18n="save"></button></div>
+  </dialog>
+  <dialog id="assets"><div class="dialog-header"><h2 data-i18n="models"></h2><button class="icon" data-close="assets" data-i18n-title="close">×</button></div><div class="dialog-body" id="asset-list"></div></dialog>
+  <dialog id="viewer"><div class="dialog-header"><h2 id="viewer-title"></h2><button class="icon" data-close="viewer" data-i18n-title="close">×</button></div><div id="viewer-canvas"></div><div class="viewer-controls"><select id="viewer-clip" data-i18n-title="clip"></select><button id="viewer-play" class="icon" data-i18n-title="play">▶</button><input id="viewer-seek" type="range" min="0" max="1" step="0.001" value="0" data-i18n-title="timeline"><span id="viewer-clock"></span></div><p id="viewer-error" class="error-text"></p></dialog>
+  <dialog id="rename"><div class="dialog-header"><h2 data-i18n="chatName"></h2><button class="icon" data-close="rename">×</button></div><form id="rename-form" class="dialog-body"><input id="rename-input" maxlength="100" required><div class="dialog-footer"><button class="button primary" data-i18n="save"></button></div></form></dialog>
+  <dialog id="delete-confirm"><div class="dialog-header"><h2 data-i18n="deleteTitle"></h2><button class="icon" data-close="delete-confirm">×</button></div><div class="dialog-body"><p class="muted" data-i18n="deleteBody"></p></div><div class="dialog-footer"><button class="button" data-close="delete-confirm" data-i18n="cancel"></button><button id="delete-confirm-button" class="button danger" data-i18n="delete"></button></div></dialog>
+  <div id="menu" class="popover" hidden><button id="rename-chat" data-i18n="rename"></button><button id="delete-chat" class="error-text" data-i18n="delete"></button></div>
+  <section id="model-picker" class="model-popover" role="dialog" data-i18n-label="model" hidden><div class="model-picker-header"><span data-i18n="model"></span><button id="models-refresh" class="icon" data-i18n-title="refresh">↻</button></div><div id="model-list" role="menu"></div><p id="models-status" class="muted"></p><label class="model-effort-row"><span data-i18n="effort"></span><select id="model-effort"></select></label></section>
+  <dialog id="plan-preview" class="plan-dialog"><div class="dialog-header"><h2 id="plan-title"></h2><button class="icon" data-close="plan-preview" data-i18n-title="close">×</button></div><img id="plan-image" alt=""></dialog>
+  <script src="i18n.js"></script><script src="app.js"></script>
+</body>
+</html>
+

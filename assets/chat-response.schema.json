@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "description": "A concise chat title, 3-7 words, in the user's language, describing the actual topic. No quotation marks or trailing punctuation." },
+    "response": { "type": "string", "description": "The complete user-facing answer in Markdown, in the user's language." }
+  },
+  "required": ["title", "response"],
+  "additionalProperties": false
+}

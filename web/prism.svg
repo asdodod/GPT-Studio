@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="175 130 800 820">
+ <defs>
+ <linearGradient id="ice" x1="0" y1="0" x2=".25" y2="1">
+ <stop stop-color="#fff"/><stop offset=".19" stop-color="#dedfff"/><stop offset=".38" stop-color="#969ad8"/><stop offset=".49" stop-color="#f8faff"/><stop offset=".68" stop-color="#ccc8ff"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#9298ef"/>
+ </linearGradient>
+ <linearGradient id="edge" x2=".8" y2=".6"><stop stop-color="#eeeaff"/><stop offset=".36" stop-color="#8a65ea"/><stop offset=".7" stop-color="#484195"/><stop offset="1" stop-color="#808df5"/></linearGradient>
+ <path id="mark" d="M264 160 734 210 698 277 264 230 533 574 459 709 876 754 608 411 643 344 936 716 876 824 422 775 358 890 311 865 462 595 205 268Z"/>
+ </defs>
+ <use href="#mark" transform="translate(10 19)" fill="#4b438f"/>
+ <path fill="url(#edge)" d="M205 268 462 595 311 865 321 884 482 596ZM264 230 698 277 734 210 744 229 708 296 279 250ZM358 890 422 775 876 824 936 716 946 735 886 843 432 794 368 909ZM608 411 876 754 851 750 604 432Z"/>
+ <use href="#mark" fill="url(#ice)" stroke="#fafaff" stroke-width="3"/>
+ <path fill="white" opacity=".52" d="M205 268 264 160 734 210 264 230ZM462 595 533 574 311 865ZM459 709 876 754 936 716 876 824Z"/>
+</svg>

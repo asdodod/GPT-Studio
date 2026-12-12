@@ -1,0 +1,28 @@
+// Original motion direction: performance, style and rig are separate choices.
+export const ANIMATION_ROLES = ['idle','locomotion','attack','jump','acting','dance','creature','mechanical'];
+export const MOTION_STYLES = ['grounded','stylized','snappy','limited'];
+const roles = {
+ idle: { beats:'Supported rest, small motivated adjustment, settle; breathing is subordinate, not the whole performance.', contacts:'Keep support soles stable; chest/pelvis/head changes must not drift both feet.', failure:'Equal sine rotations on every joint produce wobble. Reduce amplitude, keep asymmetry and a readable rest silhouette.' },
+ locomotion: { beats:'Alternate contact/down/passing/up; distinguish stance from swing, push-off and any flight phase. Choose speed and stride together.', contacts:'Coordinate root/hips with stance-foot trajectory; swing clears the floor and prepares contact. Check two consecutive cycles.', failure:'In-phase limbs, constant pelvis height, skating, identical walk/run timing. Solve support and travel first, then opposing torso/arm swing.' },
+ attack: { beats:'Ready, load/weight shift, decisive release/contact, continuing follow-through, balanced recovery. Locate the gameplay event first.', contacts:'Define pivot/lift/replant intervals; keep weapon grip and two-hand constraints. Body leverage explains the strike.', failure:'Arm-only windmill, stopping at impact, instant reset, same timing for light/heavy attacks. Check wrist and weapon-tip arcs.' },
+ jump: { beats:'Preparation/load, push-off, flight/apex, landing/compression, regain balance. Adapt anticipation to gameplay responsiveness.', contacts:'Release support at takeoff, match actual travel and landing time. Animation must not drive physics twice.', failure:'Floating translation, pedaling feet, no landing absorption or root reset snap. Inspect contacts and controller transitions.' },
+ acting: { beats:'Intention/gaze, preparation, purposeful gesture/weight shift, response/settle. Allow meaningful pauses.', contacts:'Keep sitting/standing support and prop grip plausible; motivate eye/head/chest/hand lead order.', failure:'Symmetric shrug, random head bob, all parts starting/stopping together. Make the thought and primary gesture readable first.' },
+ dance: { beats:'Map accents, preparation, direction changes and holds to the requested rhythm. Repeat a phrase with intentional contrast.', contacts:'Mark steps, pivots and intentional slides; relocate weight before lifting support. Test phrase seams on the beat.', failure:'Hands flail while hips/feet disconnect. Block footwork and center travel before upper-body phrasing.' },
+ creature: { beats:'Use actual anatomy: gait/support sequence, compression/extension, head lead, tail/wing response where present.', contacts:'Determine real support polygon and limb sequence. Wingbeat, crawl and quadruped trot are not human walk presets.', failure:'Human joint assumptions or equal lag on every appendage. Inspect actual axes, limb limits and body clearance.' },
+ mechanical: { beats:'Establish pivots, actuator travel, hard stops and deliberate acceleration/settle. Rigid or constant-speed motion can be correct.', contacts:'Respect hinge/slider axes, attachment alignment, clearances and interlocks. Human balance rules do not apply to a turret.', failure:'Organic bounce on every hinge, stretched parts, wrong pivots. Fix construction before timing.' }
+};
+const styles = {
+ grounded:'Believable leverage, continuous mass and restrained follow-through. Avoid large squash/stretch unless rig and request allow it.',
+ stylized:'Strong silhouette/line of action; selectively exaggerate anticipation/spacing while keeping clear support and paths. Anime is one possible reference, not the default.',
+ snappy:'Economical preparation, fast readable release, selective holds and controlled settle. Keep sufficient arc breakdowns; do not stop at every key.',
+ limited:'Intentional held poses, discrete changes and minimal secondary motion. Strong staging/rhythm; do not spline away the selected style.'
+};
+export function animationReference({role,style='grounded'}={}) {
+ if((role!==undefined&&!ANIMATION_ROLES.includes(role))||!MOTION_STYLES.includes(style))throw new Error('Select an animation role/style from the catalog');
+ if(!role)return {status:'reference_only',roles:ANIMATION_ROLES,styles:MOTION_STYLES,selection:'Choose role, style and actual rig independently. No rig has been inspected or motion created.'};
+ return {status:'reference_only',role,style,direction:styles[style],...roles[role],
+  work:['Inspect hierarchy/rest pose/local axes and controller; preserve original rig and source clips.','Plan beat times, support/contact intervals, entry/exit and root policy; block readable poses.','Refine spacing/arcs and motivated lead/follow; keep contacts through parent motion with IK or compensation.','Inspect two views and intended camera; play at actual speed and slower. Fix the largest defect and recheck its interval.'],
+  review:['Support drift, balance, silhouette and penetration','Continuous paths, plausible acceleration, no unintended flips or dead pauses','Loop pose AND velocity, root displacement, interruption and repeated playback','Actual target-rig import/playback and event cleanup separately from export'],
+  tool:'blender_animate bakes local deltas with explicit outgoing interpolation and shortest quaternion arcs. Provides animation_review, contact diagnostics and poses.png, not IK/retargeting or art certification. Use custom bpy for constraints, actual Studio tools for native work.',
+  sources:['https://create.roblox.com/docs/animation/editor','https://create.roblox.com/docs/animation/events']};
+}

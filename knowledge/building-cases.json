@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "source_groups": 3,
+  "reviewed": "2026-10-26",
+  "scope": "Construction methods and public tutorial references. Apply the techniques to original geometry, layouts and materials. Evaluate the current project from its own player views.",
+  "cases": [
+    {
+      "id": "foliage/textured-clusters",
+      "kind": "technique",
+      "title": "Textured foliage clusters: evaluate the combined plant silhouette",
+      "style": "style-adaptable foliage",
+      "keywords": [
+        "foliage",
+        "leaf",
+        "листь",
+        "листв",
+        "куст",
+        "папорот",
+        "fern"
+      ],
+      "gate": "foliage",
+      "source": {
+        "title": "Layered foliage construction",
+        "evidence": "General technique note. Inspect silhouette, alpha and material response in the intended scene."
+      },
+      "observations": [
+        "Overlapping textured fronds make a coherent plant silhouette even when each frond is comparatively simple.",
+        "Thin geometry with a cutout can preserve a fine edge. Whole-part transparency and texture alpha have separate effects."
+      ],
+      "apply": [
+        "Choose a suitable original leaf/frond base and texture treatment for the intended style; textured leaf cards are a valid asset approach when their appearance works.",
+        "Compose layers with purposeful direction, overlap and variation around a supported growing base. Judge the whole plant at player distance and from several sides.",
+        "Keep visible edges and negative spaces convincing, avoid obvious rectangular backgrounds and check transparency sorting/overdraw. Whole-object transparency is an optional finish, not a substitute for a suitable silhouette or alpha mask."
+      ],
+      "limits": [
+        "Choose geometry and alpha that fit the material and camera distance.",
+        "Check overlap and transparency cost under actual lighting."
+      ],
+      "images": []
+    },
+    {
+      "id": "realism/lighting-ice-guy",
+      "kind": "tutorial",
+      "title": "Realistic exterior lighting: scene-specific iteration",
+      "style": "realistic exterior",
+      "keywords": [
+        "lighting",
+        "освещ",
+        "свет",
+        "realism",
+        "реализм"
+      ],
+      "gate": "lighting",
+      "source": {
+        "title": "How to Make Realistic Lighting in Roblox Studio — Ice Guy",
+        "url": "https://www.youtube.com/watch?v=adgCWET34rU",
+        "evidence": "Full auto-caption transcript read; selected result frame personally viewed. Tutorial advice is not an API specification."
+      },
+      "observations": [
+        "Sequence: sky choice/orientation, atmosphere, direct/ambient balance, grading, subtle bloom, depth of field.",
+        "The author explicitly says to adapt settings to each environment and its buildings/textures."
+      ],
+      "apply": [
+        "Establish a usable scene and intended light direction before grading. Keep the pictured sky and actual shadow direction consistent.",
+        "Compare lit planes and shadow readability while adjusting ambient/diffuse/specular response. Choose tint for the requested mood.",
+        "Finish with restrained grading/bloom and check focus during gameplay, not just a still view."
+      ],
+      "limits": [
+        "Exterior example; not an indoor/SCP lighting preset. Do not copy its numbers or install its suggested plugin automatically.",
+        "Depth of field can affect near and far regions. Verify current renderer APIs and inspect actual target views."
+      ],
+      "images": [
+        {
+          "name": "result",
+          "file": "lighting-bloom-review.png",
+          "caption": "Tutorial result around 4:11; browser UI, captions and advertisement are outside the game reference."
+        }
+      ]
+    },
+    {
+      "id": "realism/landscape-holly",
+      "kind": "tutorial",
+      "title": "Rock path and planted landscape: large-to-small composition",
+      "style": "realistic landscape",
+      "keywords": [
+        "terrain",
+        "landscape",
+        "природ",
+        "ландшафт",
+        "рельеф",
+        "камн",
+        "rock",
+        "foliage",
+        "растител"
+      ],
+      "gate": "landscape",
+      "source": {
+        "title": "How to Make Realistic Terrain | Roblox Studio Developer — HollyHollers",
+        "url": "https://www.youtube.com/watch?v=Ye1zLeYa7qE",
+        "evidence": "Chapter metadata and selected construction frames personally inspected. Caption export contains only a placeholder, not a full transcript."
+      },
+      "observations": [
+        "Stages shown: asset/PBR selection, rock path, ground details, foliage, foreground, refinement.",
+        "Selected views show a modeled stone path and planted ground with a photographic reference inset; they do not demonstrate a complete voxel Terrain pipeline."
+      ],
+      "apply": [
+        "Design the walkable stone sequence and its relationship to the ground before scattering foliage.",
+        "Use coherent surface scale, controlled rock variation and planted clusters around a readable route.",
+        "Compose near, middle and background layers, then inspect joins and traversal in the actual scene."
+      ],
+      "limits": [
+        "A finished small landscape vignette does not prove huge-map coverage or collision correctness.",
+        "The inset photograph/webcam is not the built result. Use native Terrain, structural geometry and authored assets according to the new task."
+      ],
+      "images": [
+        {
+          "name": "path",
+          "file": "terrain-ground.png",
+          "caption": "Stone path stage around 5:16."
+        },
+        {
+          "name": "planting",
+          "file": "terrain-foreground.png",
+          "caption": "Planting detail around 12:34; inset photograph is a reference, not the Studio result."
+        }
+      ]
+    },
+    {
+      "id": "medieval/tower-matmir",
+      "kind": "tutorial",
+      "title": "Medieval tower: native structure with selected Blender details",
+      "style": "medieval realistic",
+      "keywords": [
+        "medieval",
+        "tower",
+        "средневек",
+        "башн",
+        "крепост",
+        "замок"
+      ],
+      "gate": "medieval",
+      "source": {
+        "title": "Roblox Studio building tutorial: Medieval Tower — MaTmIr",
+        "url": "https://www.youtube.com/watch?v=7GVA771n7ds",
+        "evidence": "Full auto-caption transcript read; layout, Blender-detail and upper-storey frames personally inspected."
+      },
+      "observations": [
+        "The tower starts with a player rig and native Part/Wedge/CornerWedge massing.",
+        "Surface scale and tiling precede selected modeled details; Blender variants are exported/imported, then openings and upper construction are resolved."
+      ],
+      "apply": [
+        "Block out a tower at player scale, resolve proportions and wall transitions before decoration.",
+        "Inspect material scale and seams on a representative face. Model only the accent family that benefits from authored geometry.",
+        "Preserve relative transforms during import and check support, window depth and roof/end conditions from oblique views."
+      ],
+      "limits": [
+        "Do not copy the tower's distinctive geometry or asset files. A tutorial union is not proof that every union improves seams/collision.",
+        "A stated export/import step is not evidence of successful transfer in the current project."
+      ],
+      "images": [
+        {
+          "name": "layout",
+          "file": "tower-layout.png",
+          "caption": "Native tower massing with a player rig around 1:12."
+        },
+        {
+          "name": "mesh-detail",
+          "file": "tower-mesh-details.png",
+          "caption": "Selected accent modeling in Blender around 4:49."
+        },
+        {
+          "name": "upper-storey",
+          "file": "tower-roof.png",
+          "caption": "Upper-storey assembly around 11:05; selection outlines are editor UI."
+        }
+      ]
+    },
+    {
+      "id": "industrial/reusable-assemblies",
+      "title": "Reusable industrial assemblies",
+      "kind": "technique",
+      "style": "industrial module",
+      "keywords": [
+        "scp",
+        "скп",
+        "industrial",
+        "индустриал",
+        "лаборатор",
+        "бункер"
+      ],
+      "gate": "industrial",
+      "source": {
+        "title": "Environment construction technique",
+        "evidence": "General technique note; verify on the actual destination."
+      },
+      "observations": [
+        "Recesses, edge trims and mounting details reveal how the structure is assembled.",
+        "Lighting fixtures need a supporting surface and a visible reason for their direction."
+      ],
+      "apply": [
+        "Resolve one doorway, fixture or furnishing module at player scale.",
+        "Choose native geometry or modeled details based on silhouette and repetition.",
+        "Check attachment, light falloff and traversal before extending the kit."
+      ],
+      "limits": [
+        "Adjust the kit to the requested style and player scale.",
+        "An editor view does not establish runtime loading or clear routes."
+      ],
+      "images": []
+    },
+    {
+      "id": "industrial/layered-interior",
+      "title": "Layered openings and interior lighting",
+      "kind": "technique",
+      "style": "industrial interior",
+      "keywords": [
+        "scp",
+        "скп",
+        "industrial",
+        "индустриал",
+        "лаборатор",
+        "бункер"
+      ],
+      "gate": "industrial",
+      "source": {
+        "title": "Environment construction technique",
+        "evidence": "General technique note; verify on the actual destination."
+      },
+      "observations": [
+        "Opening depth and floor finishes can distinguish the route from adjacent spaces.",
+        "A functional desk or fixture helps communicate human scale."
+      ],
+      "apply": [
+        "Model wall, reveal and frame as coordinated dimensions.",
+        "Place usable supported furnishings clear of the main route.",
+        "Check the transition from lit approach to the room from both directions."
+      ],
+      "limits": [
+        "Adjust the kit to the requested style and player scale.",
+        "An editor view does not establish runtime loading or clear routes."
+      ],
+      "images": []
+    }
+  ]
+}

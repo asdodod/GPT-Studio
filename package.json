@@ -1,0 +1,127 @@
+{
+  "name": "gpt-studio",
+  "version": "0.1.13",
+  "private": true,
+  "type": "module",
+  "main": "src/main.js",
+  "description": "GPT Studio",
+  "author": "GPT Studio contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "smoke": "electron . --smoke-test",
+    "prepare:codex": "node tools/prepare-codex.js",
+    "prepare:viewer": "node tools/build-viewer.js",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/update-test.ps1",
+    "pack": "npm run build",
+    "dist": "npm run build",
+    "release:windows": "npm run prepare:viewer && npm run prepare:codex && electron-builder --win nsis --x64 --publish never --config.directories.output=.data/release && node tools/verify-release.mjs"
+  },
+  "devDependencies": {
+    "@openai/codex": "0.177.1",
+    "electron": "44.12.2",
+    "electron-builder": "26.18.1",
+    "esbuild": "^0.25.11",
+    "fengari": "^0.1.5"
+  },
+  "build": {
+    "appId": "dev.gptstudio.desktop",
+    "productName": "GPT Studio",
+    "artifactName": "GPTStudio-${version}-${arch}.${ext}",
+    "directories": {
+      "output": ".data/build"
+    },
+    "files": [
+      "src/**/*",
+      "web/**/*",
+      "assets/**/*",
+      "prompts/**/*",
+      "knowledge/handbook.json",
+      "knowledge/building-cases.json",
+      "package.json",
+      "LICENSE",
+      "licenses/**/*"
+    ],
+    "asarUnpack": [
+      "src/short-character.js",
+      "src/short-video.js",
+      "src/motion-audit.js",
+      "src/motion-audit.luau",
+      "src/r6-motion.js",
+      "src/r6-motion.luau",
+      "src/assets-mcp.js",
+      "src/claude-mcp.cjs",
+      "src/animation-craft.js",
+      "src/animation-author.py",
+      "src/animation-sheet.js",
+      "src/environment-plan.js",
+      "src/environment-blueprint.js",
+      "src/placement-audit.js",
+      "src/mesh-persistence-audit.js",
+      "src/building-reference.js",
+      "src/runtime.js",
+      "src/process.js",
+      "src/render-style.js",
+      "src/render-effects.py",
+      "src/textures.js",
+      "src/texture-kit.py",
+      "src/texture-upload.js",
+      "src/texture-preview.js",
+      "src/vfx-workflow.js",
+      "src/vfx-player.luau",
+      "src/mcp-client.js",
+      "src/vfx-flame.js",
+      "src/svg-icons.js",
+      "src/toolbox-geometry.js",
+      "src/blender-art.js",
+      "src/design-system.js",
+      "src/ui-spatial.js",
+      "src/ui-cyber.js",
+      "src/ui-components.js",
+      "src/ui-art-directions.js",
+      "src/ui-design-guide.js",
+      "src/gui-audit.js",
+      "src/lighting-audit.js",
+      "src/vfx-system.js",
+      "src/development-reference.js",
+      "src/text-literal.js",
+      "knowledge/handbook.json",
+      "knowledge/building-cases.json",
+      "node_modules/@resvg/**/*",
+      "node_modules/@xmldom/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/codex",
+        "to": "codex"
+      }
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "assets/gpt-studio.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "installerIcon": "assets/gpt-studio.ico",
+      "uninstallerIcon": "assets/gpt-studio.ico",
+      "installerHeaderIcon": "assets/gpt-studio.ico",
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false,
+      "artifactName": "GPTStudio-Setup-${version}.${ext}"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@xmldom/xmldom": "^0.9.12",
+    "three": "^0.180.0"
+  }
+}
