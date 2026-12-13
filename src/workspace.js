@@ -20,8 +20,6 @@ import { resolveRenderStyle } from './render-style.js';
 import { environmentPlanContext } from './environment-plan.js';
 import { buildingReferenceContext } from './building-reference.js';
 import { compactToolText } from './tool-summary.js';
-import { isShortRequest, shortContext } from './short-character.js';
-import { isShortProductionRequest, requestsNoPlay } from './short-production.js';
 
 export const DEFAULT_SETTINGS = { theme: 'dark', language: 'ru', animations: true, autoPlaytest: false, builderEnabled: true, uiDesignEnabled: true, guiStyle: 'auto', model: '', effort: 'high', openRouterModel: OPENROUTER_DEFAULT, openRouterVision: true };
 
@@ -44,12 +42,6 @@ export function summarizeEvent(event) {
     let artifact;
     if(item.server==='studio_assets'&&item.tool==='environment_plan'&&!item.error&&!item.result?.isError){
       try{const r=JSON.parse(text);if(r.status==='plan_drawing'&&/^[0-9a-f-]{36}$/.test(r.job_id||''))artifact={type:'environment-plan',id:r.job_id,label:String(r.label||'Environment working plan').slice(0,120)};}catch{}
-    }
-    if (item.server === 'studio_assets' && item.tool === 'short_render' && !item.error && !item.result?.isError) {
-      try {
-        const result = JSON.parse(text);
-        if (result.status === 'short_rendered' && /^[0-9a-f-]{36}$/.test(result.job_id)) artifact = { type: 'short-video', id: result.job_id, label: String(result.label).slice(0,100) };
-      } catch {}
     }
     // Do not persist giant binary images or arbitrary entire Studio assets in chat history.
     return { role: 'tool', text: `${item.server || ''} · ${item.tool || 'Studio'}`, detail: compactToolText(item.error?.message || text).slice(0, 16000), status: item.error||item.result?.isError?'failed':item.status, arguments: compactToolText(JSON.stringify(item.arguments || {})).slice(0, 4000),...(artifact?{artifact}:{}) };
@@ -83,7 +75,6 @@ export class Workspace {
     this.vfxFile = prompts['roblox-vfx.md'];
     this.assetPromptFile = prompts['roblox-assets.md'];
     this.lightingPromptFile = prompts['roblox-lighting.md'];
-    this.shortPromptFile = prompts['short-video.md'];
     this.settings = { ...DEFAULT_SETTINGS, ...await fs.readFile(path.join(this.data, 'settings.json'), 'utf8').then(JSON.parse).catch(() => ({})) };
     if (!this.activeProviders.has(providerSelection(this.settings).provider)) this.settings.model = '';
     if (!STYLE_IDS.includes(this.settings.guiStyle)) this.settings.guiStyle='auto';
@@ -206,14 +197,12 @@ export class Workspace {
     const key = provider === 'codex' || (provider === 'claude' && this.settings.claudeAuthMethod === 'cli') ? '' : await this.providerKeys.get(provider);
     if (!key && (provider === 'deepseek' || provider === 'openrouter')) throw new Error(provider === 'deepseek' ? 'DEEPSEEK_KEY_REQUIRED' : 'OPENROUTER_KEY_REQUIRED');
     const knowledgeQuery = [...chat.messages.filter(message=>message.role==='user').slice(-2).map(message=>message.text || ''),text].join('\n');
-    const shortProduction = isShortProductionRequest(text);
-    const shortTask = shortProduction || isShortRequest(knowledgeQuery);
     const greeting = !attachmentIds.length && /^(?:hi|hello|hey|привет|здравствуй(?:те)?|ку|алло|ало|ау|тест|test)[.!?\s]*$/iu.test(text.trim());
     const log = taskLog(this.data, provider);
     log('start');
     const studio = greeting ? null : await this.resolveStudio();
-    if (!studio && !shortTask && !greeting) log('studio.unavailable');
-    if (!studio && !shortTask && !greeting) throw new Error('Установите Roblox Studio. Официальный MCP-сервер не найден.');
+    if (!studio && !greeting) log('studio.unavailable');
+    if (!studio && !greeting) throw new Error('Установите Roblox Studio. Официальный MCP-сервер не найден.');
     const attachments = attachmentIds.map(id => { const a = this.attachments.get(id); if (!a) throw new Error('Attachment not found'); return a; });
     if (!vision && attachments.some(a => a.kind === 'image')) throw new Error('PROVIDER_TEXT_ONLY');
     const { cwd, images, files } = await stageAttachments(this.data, chat.id, attachments);
@@ -230,7 +219,7 @@ export class Workspace {
     const designPrompt = this.settings.uiDesignEnabled ? (await fs.readFile(this.designFile, 'utf8'))+'\n'+designContext(this.settings.guiStyle,text) : '';
     const designReference = vision&&this.settings.uiDesignEnabled&&isUiDesignTask(text)?await materializeDesignGuide(cwd,resolveDesignDirection(this.settings.guiStyle,text),this.data):null;
     const animationPrompt = await fs.readFile(this.animationFile, 'utf8');
-    const gameplayPrompt = (await fs.readFile(this.gameplayFile, 'utf8'))+'\n'+(await fs.readFile(this.vfxFile,'utf8'))+'\n'+(await fs.readFile(this.assetPromptFile,'utf8'))+'\n'+(await fs.readFile(this.lightingPromptFile,'utf8'))+'\n'+developmentContext(knowledgeQuery)+buildingReferenceContext(knowledgeQuery)+'\n'+await shortContext(cwd, knowledgeQuery, this.shortPromptFile, this.data);
+    const gameplayPrompt = (await fs.readFile(this.gameplayFile, 'utf8'))+'\n'+(await fs.readFile(this.vfxFile,'utf8'))+'\n'+(await fs.readFile(this.assetPromptFile,'utf8'))+'\n'+(await fs.readFile(this.lightingPromptFile,'utf8'))+'\n'+developmentContext(knowledgeQuery)+buildingReferenceContext(knowledgeQuery);
     const job = { starting: true, stopped: false, failed: false, queue: Promise.resolve(), vision }; this.jobs.set(id, job);
     job.done = new Promise(resolve => { job.resolveDone = resolve; });
     job.processReady = new Promise(resolve => { job.resolveProcess = resolve; });
@@ -252,12 +241,6 @@ export class Workspace {
       }
       options.environmentReferences = environmentReferences;
       if (environmentReferences.length) options.visualReview = true;
-      if (shortTask && !/roblox studio|в студи[ию]|place\b/i.test(text)) {
-        options.studioOptional = true;
-        options.visualReview = false;
-      }
-      options.shortProduction = shortProduction;
-      if (shortProduction) options.autoPlaytest = !requestsNoPlay(text);
       const event = e => {
         job.queue = job.queue.then(async () => {
           if (e.type === 'thread.started') { chat.threadId = e.thread_id; await this.store.save(chat); }

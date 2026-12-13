@@ -64,7 +64,6 @@ export function buildConfigArgs({ studio, assets, effort, cwd, provider, provide
   if (studio) config.push('-c', `mcp_servers.Roblox_Studio={command=${JSON.stringify(studio)},disabled_tools=["generate_mesh","generate_procedural_model","subagent"],default_tools_approval_mode="approve",required=${!studioOptional},startup_timeout_sec=30,tool_timeout_sec=180}`);
   config.push('-c', `mcp_servers.studio_assets={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(assets)}],env={ELECTRON_RUN_AS_NODE="1",STUDIO_CODEX_DATA=${JSON.stringify(DATA)}${cwd?',STUDIO_CODEX_WORKSPACE='+JSON.stringify(cwd):''}},default_tools_approval_mode="approve",required=true,tool_timeout_sec=360}`);
   config.push('-c', 'sandbox_mode="workspace-write"');
-  config.push('-c', 'mcp_servers.studio_assets.env_vars=["ELEVENLABS_API_KEY","REWIND_API_KEY"]');
   config.push('-c', 'shell_environment_policy.exclude=' + JSON.stringify(['ELEVENLABS_API_KEY', 'REWIND_API_KEY', ...Object.values(PROVIDER_KEYS)]));
   if (effort) config.push('-c', `model_reasoning_effort=${JSON.stringify(effort)}`);
   return config;

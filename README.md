@@ -8,7 +8,7 @@ Build and inspect Roblox experiences from a Windows desktop chat. GPT Studio con
 
 ## Get started
 
-1. Download **GPTStudio-0.1.1-x64.zip** from [Releases](https://github.com/asdodod/GPT-Studio/releases/latest). To verify the download, compare the output of `Get-FileHash .\GPTStudio-0.1.1-x64.zip` in PowerShell with the published `SHA256SUMS.txt`. Extract the entire archive and open **GPT Studio.exe**.
+1. Download the **Windows x64 ZIP** from [Releases](https://github.com/asdodod/GPT-Studio/releases/latest). To verify the download, run `Get-FileHash` on the ZIP in PowerShell and compare it with `SHA256SUMS.txt`. Extract the entire archive and open **GPT Studio.exe**.
 2. Open **Settings**. Sign in with your own ChatGPT account through the bundled Codex CLI, or configure an OpenRouter API key and model under **Model providers**. For OpenRouter, choose a model that supports tool calls and structured output. Enable image input only if your model supports it.
 3. Open a place in Roblox Studio. In the Assistant settings, enable **Studio as MCP server** under **MCP Servers**.
 4. Click **Connect Studio** in GPT Studio. Choose a model below the message box and start a new chat.
@@ -25,7 +25,6 @@ GPT Studio can edit the open place. Save a copy before large changes. Stopping a
 - Create Roblox interfaces, particle effects, character poses, and animations.
 - Generate meshes, textures, and icons with a separate Blender installation. Preview models and animations in the asset gallery.
 - Review screenshots, console output, tool activity, and playtest results in the same chat.
-- Assemble short videos with narration, timed captions, and local rendering. Video export requires FFmpeg and FFprobe on your PATH.
 
 ## Accounts and data
 

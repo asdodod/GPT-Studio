@@ -22,7 +22,7 @@ if (smoke) console.log('smoke: modules loaded');
 const { findCodex, contained } = await import('./runtime.js');
 const { killTree } = await import('./process.js');
 const { attachmentPreview, readClipboard } = await import('./clipboard.js');
-const { shortVideoFile } = await import('./short-video.js');
+const { savedVideoFile } = await import('./saved-video.js');
 const { connectClaude } = await import('./claude-connection.js');
 let window, workspace, authChild, claudeConnect;
 let pendingFocus = false;
@@ -132,7 +132,7 @@ function installHandlers() {
   handle('short-video-open', async ({ chatId, jobId, folder }) => {
     const chat = workspace.store.get(chatId);
     const work = contained(path.join(workspace.data, 'workspaces'), chat.id);
-    const video = await shortVideoFile(work, jobId);
+    const video = await savedVideoFile(work, jobId);
     if (folder === true) return shell.showItemInFolder(video);
     const error = await shell.openPath(video);
     if (error) throw new Error(error);

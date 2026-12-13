@@ -124,7 +124,7 @@ for _,o in ipairs(pool) do if o.ClassName=='Model' and o~=raw then assert(o.dest
 });
 test('Prompts update untouched defaults, retain custom edits across repeated upgrades',async()=>{
  const data=await temporary('prompt-data-'),root=await temporary('prompt-bundle-');await fs.mkdir(path.join(root,'prompts'));
- for(const name of ['roblox-builder.md','roblox-ui.md','roblox-animation.md','roblox-gameplay.md','roblox-vfx.md','roblox-assets.md','roblox-lighting.md','short-video.md'])await fs.writeFile(path.join(root,'prompts',name),'original '+name);
+ for(const name of ['roblox-builder.md','roblox-ui.md','roblox-animation.md','roblox-gameplay.md','roblox-vfx.md','roblox-assets.md','roblox-lighting.md'])await fs.writeFile(path.join(root,'prompts',name),'original '+name);
  const files=await installPrompts(data,root);await fs.writeFile(files['roblox-ui.md'],'my design');
  for(const name of Object.keys(files))await fs.writeFile(path.join(root,'prompts',name),'updated '+name);
  await installPrompts(data,root);await installPrompts(data,root);

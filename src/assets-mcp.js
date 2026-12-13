@@ -28,27 +28,9 @@ import { uploadTextures } from './texture-upload.js';
 import { flameReference } from './vfx-flame.js';
 import { stageTextures } from './texture-preview.js';
 import { installPlayer, captureVfx } from './vfx-workflow.js';
-import { shortCharacter } from './short-character.js';
-import { shortPreview, shortReleaseCheck, shortRender, shortRetime, shortVoice } from './short-video.js';
 
 const renderEffectsPython = await fs.readFile(new URL('./render-effects.py', import.meta.url), 'utf8');
-const shortWorkspace = process.env.STUDIO_CODEX_WORKSPACE;
 const tools = [
-  {
-    name:'short_release_check',
-    description:'Decode an existing short_render job and check final portrait format, audio, SRT and sample timestamps for black, still and silent spans. Returns sampled images of the actual MP4. Review temporal animation and intelligibility separately, then recheck the newest export after changes.',
-    inputSchema:{type:'object',properties:{job_id:{type:'string'},expect_narration:{type:'boolean'}},required:['job_id'],additionalProperties:false},
-    annotations:{readOnlyHint:true}
-  },
-  {
-    name:'short_retime',
-    description:'Re-time existing narration locally with matching word captions and no cloud call. Use speed_mode:absolute with the matching voice_record for a requested final speed such as 1.36x, even if that source was retimed before. Relative mode uses a multiplier on the supplied record or audio_file with its own timings. change_pitch=true links pitch to the speed change. Verify the returned speed and use the result manifest for short_render. Import the new WAV at 1×.',
-    inputSchema:{type:'object',properties:{
-      voice_record:{type:'string'},audio_file:{type:'string'},speed:{type:'number',minimum:.5,maximum:2},speed_mode:{type:'string',enum:['relative','absolute']},change_pitch:{type:'boolean'},
-      caption_case:{enum:['source','clip_first_upper']},
-      words:{type:'array',minItems:1,maxItems:800,items:{type:'object',properties:{text:{type:'string'},start:{type:'number'},end:{type:'number'}},required:['text','start','end'],additionalProperties:false}}
-    },additionalProperties:false}
-  },
   {
     name: 'r6_motion_code',
     description: 'Get original editable Studio code for an assembled R6 cinematic actor: straight level walk with alternating ground support, ease in and settle, and a shoulder-pivot reach/prop grip. Use for ordinary R6 walk and reach before improvising the shot. Returns install_code (run in Studio Edit) and usage for a scene-local timeline. Bind the real rest-pose R6 with only the root anchored; stop other animation writers. Use actual floor points, check the returned duration, and tune the shot. No scene edit or QA performed by this call.',
@@ -83,25 +65,6 @@ const tools = [
       additionalProperties: false
     },
     annotations: { readOnlyHint: true }
-  },
-  {
-    name:'short_character', description:'Read or save the reusable original cast for this chat. Save by stable lowercase id. Include defining visual traits, default wardrobe, acting and voice. A saved rig points to an actual model or reusable Studio rig that was made or provided; a profile itself is not a mesh. Existing ids are updated by field.',
-    inputSchema:{type:'object',properties:{action:{enum:['read','save']},id:{type:'string'},name:{type:'string'},appearance:{type:'string'},wardrobe:{type:'string'},acting:{type:'string'},voice:{type:'string'},rig:{type:'string'}},additionalProperties:false}
-  },
-  {
-    name:'short_voice', description:'Create local narration. Prefer Rewind Kokoro (English Adam, am_adam) when its key is configured. Send only the finished script; synthesis consumes provider tokens. Use ElevenLabs only if selected or if Rewind was never configured. Rewind measures word timings locally using Whisper and caches the take across speed and pitch changes. Reuse the returned voice.json for rendering and check any timing_warning. A voiced_unaligned result has usable WAV but no word timings. Do not invent timing or generate another take just to fix captions. Keys are configured locally.',
-    inputSchema:{type:'object',properties:{text:{type:'string',minLength:1,maxLength:3500},speed:{type:'number',minimum:.8,maximum:1.5},pitch:{type:'number',minimum:-4,maximum:4},provider:{type:'string',enum:['rewind','elevenlabs']},voice_id:{type:'string'}},required:['text'],additionalProperties:false}
-  },
-  {
-    name:'short_render', description:'Automatically cut actual local clips or still images on chosen narration words, crop vertically, place subtitles and export H.264 MP4 and SRT/ASS. The first start_word is 0; later cuts use increasing zero-based indexes into words. file is workspace local or an authorized Blender output under GPT Studio assets. from is the clip source in point in seconds; supply enough footage. caption_y defaults to .58 of frame height. Default group_size=1: one spoken word on screen at a time, advancing at actual speech timings. Use 2–4 only if explicitly requested. Audio and timings must correspond; omit audio_file for visual previz. Default 540x960 draft or 1080x1920 final. No publication.',
-    inputSchema:{type:'object',properties:{label:{type:'string'},audio_file:{type:'string'},voice_record:{type:'string',description:'Use the matching WAV and word timings together; omit audio_file and words when supplied.'},quality:{enum:['draft','final']},group_size:{type:'integer',minimum:1,maximum:4},
-      words:{type:'array',minItems:1,maxItems:800,items:{type:'object',properties:{text:{type:'string'},start:{type:'number'},end:{type:'number'}},required:['text','start','end'],additionalProperties:false}},
-      shots:{type:'array',minItems:1,maxItems:64,items:{type:'object',properties:{file:{type:'string'},start_word:{type:'integer'},from:{type:'number'},focus_x:{type:'number'},focus_y:{type:'number'},caption_x:{type:'number'},caption_y:{type:'number'}},required:['file','start_word'],additionalProperties:false}}
-    },required:['shots'],additionalProperties:false}
-  },
-  {
-    name:'short_preview', description:'Return actual rendered picture samples from a short_render job in this chat. Use at the hook, cuts or payoff to inspect the final captions and subject framing. Samples do not verify audio or playback.',
-    inputSchema:{type:'object',properties:{job_id:{type:'string'},times:{type:'array',minItems:1,maxItems:4,items:{type:'number'}}},required:['job_id'],additionalProperties:false},annotations:{readOnlyHint:true}
   },
   {name:'building_reference',description:'Original concise construction case library: three separate general-realism tutorials (exterior lighting, landscape dressing, medieval tower) and two copyrighted SCP map studies in nine files. No arguments lists cases; query selects relevant cases; case_id reads one study and its exact evidence limits. Optional image names a listed privately installed reference view. Never copies map assets/IDs/layouts, changes Studio or claims model training. Missing images are explicitly unverified. Do not impose SCP or realism on other styles.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000},case_id:{type:'string'},image:{type:'string',maxLength:80}},additionalProperties:false},annotations:{readOnlyHint:true}},
   {name:'mesh_persistence_audit_code',description:'Read-only Luau inventory for the actual selected Edit, Client or Server DataModel. Finds empty MeshPart/FileMesh sources, temporary Content.fromObject geometry, and failed current asset fetches. Execute returned code using actual Studio tools in EACH relevant DataModel; it does not start a playtest or publish/upload anything. Edit appearance is not proof of client loading. Output has bounded issues and explicit truncated/unknown states. Use for Blender/custom-mesh insertion and checkerboard/box replacements in Play.',inputSchema:{type:'object',properties:{root:{type:'string',maxLength:300},max_meshes:{type:'integer',minimum:1,maximum:4096}},additionalProperties:false},annotations:{readOnlyHint:true}},
@@ -229,18 +192,6 @@ async function call(name, args) {
       status: 'recipe_only', code: motionAuditCode(args),
       next: 'Execute in the intended playing Client while the take runs. Nothing has been inspected yet.'
     }) }] };
-  }
-  if (name === 'short_character') return { content:[{type:'text',text:JSON.stringify(await shortCharacter(shortWorkspace,args))}] };
-  if (name === 'short_voice') return { content:[{type:'text',text:JSON.stringify(await shortVoice(shortWorkspace,args))}] };
-  if (name === 'short_retime') return { content:[{type:'text',text:JSON.stringify(await shortRetime(DATA,shortWorkspace,args))}] };
-  if (name === 'short_render') return { content:[{type:'text',text:JSON.stringify(await shortRender(DATA,shortWorkspace,args))}] };
-  if (name === 'short_release_check') {
-    const { report, images } = await shortReleaseCheck(shortWorkspace,args);
-    return { content:[{type:'text',text:JSON.stringify(report)},...images] };
-  }
-  if (name === 'short_preview') {
-    const { report, images } = await shortPreview(shortWorkspace,args);
-    return { content:[{type:'text',text:JSON.stringify(report)},...images] };
   }
   if(name==='building_reference'){const {report,png}=await buildingReference(DATA,args);return {content:[{type:'text',text:JSON.stringify(report)},...(png?[{type:'image',mimeType:'image/png',data:png.toString('base64')}]:[])]};}
   if(name==='mesh_persistence_audit_code')return {content:[{type:'text',text:JSON.stringify({status:'recipe_only',code:meshPersistenceAuditCode(args),next:'Run this read-only code in actual Edit and authorized Client/Server contexts; compare sources and inspect client screenshots. No audit has run yet.'})}]};

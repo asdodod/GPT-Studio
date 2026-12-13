@@ -1,6 +1,6 @@
 {
   "name": "gpt-studio",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "src/main.js",
@@ -45,8 +45,6 @@
       "licenses/**/*"
     ],
     "asarUnpack": [
-      "src/short-character.js",
-      "src/short-video.js",
       "src/motion-audit.js",
       "src/motion-audit.luau",
       "src/r6-motion.js",

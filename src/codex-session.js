@@ -8,7 +8,6 @@ import { FailureReview } from './failure-review.js';
 import { ensureStudioTools } from './studio-connection.js';
 import { ReasoningSummaryStream } from './reasoning-summary.js';
 import { observePlaytestOwner,stopOwnedPlaytests } from './playtest-cleanup.js';
-import { isStoryOnlyRequest, productionBrief, ShortProductionReview } from './short-production.js';
 import { openRouterCatalog, PROVIDER_KEYS, withoutProviderKeys } from './providers.js';
 import { startResponsesBridge } from './responses-bridge.js';
 import { atomicJson } from './runtime.js';
@@ -27,12 +26,11 @@ export function normalizeItem(item) {
 export function startCodexSession(options, onEvent, onClose, {
   createClient = (cli, config, hooks) => new AppServerClient(cli, config, hooks),
   createVision = value => new StudioVision(value), cleanupPlaytests=stopOwnedPlaytests,
-  createProductionReview = value => new ShortProductionReview(value.cwd), discoverMcp = configuredMcpServers,
+  discoverMcp = configuredMcpServers,
   createResponsesBridge = startResponsesBridge
 } = {}) {
   let threadId, turnId, finished = false, stopped = false, pendingSteers = 0, completion = null, stopTimer;
-  let production = options.shortProduction ? createProductionReview(options) : null;
-  let vision=options.visualReview && options.vision !== false && !production?createVision(options):null, before, heldFinal, transition=null, reviewCount=0, sceneRevision=0, seenRevision=0, preferredStudio, preferredView, reviewUnavailable=false;
+  let vision=options.visualReview && options.vision !== false?createVision(options):null, before, heldFinal, transition=null, reviewCount=0, sceneRevision=0, seenRevision=0, preferredStudio, preferredView, reviewUnavailable=false;
   let latestTask=options.prompt, cleanupWarning;
   const visualWarnings = [];
   const language = options.language === 'en' ? 'en' : 'ru';
@@ -79,16 +77,14 @@ export function startCodexSession(options, onEvent, onClose, {
   function finalize(result){
     if(result.code!==0&&cleanupWarning)result={...result, localNotesAfter: [cleanupWarning]};
     if(result.code===0&&heldFinal){
-      const release = production && { en: production.warning('en'), ru: production.warning('ru') };
-      const localNotesBefore = release?.[language] ? [release] : [];
       const headings = vision ? { en: 'Automatic visual review incomplete.', ru: 'Автоматическая визуальная проверка не завершена.' }
         : { en: 'Error review incomplete.', ru: 'Проверка исправления ошибок не завершена.' };
       const localNotesAfter = visualWarnings.length ? [headings, ...visualWarnings] : [];
-      if (localNotesBefore.length || localNotesAfter.length) {
+      if (localNotesAfter.length) {
         let value;
         try { value=JSON.parse(heldFinal.text); } catch {}
-        const response = [...localNotesBefore.map(note => note[language]), value?.response ?? heldFinal.text, ...localNotesAfter.map(note => note[language])].join('\n\n');
-        heldFinal = { ...heldFinal, unannotatedText: heldFinal.text, localNotesBefore, localNotesAfter,
+        const response = [value?.response ?? heldFinal.text, ...localNotesAfter.map(note => note[language])].join('\n\n');
+        heldFinal = { ...heldFinal, unannotatedText: heldFinal.text, localNotesAfter,
           text: typeof value?.response === 'string' ? JSON.stringify({ ...value, response }) : response };
       }
       onEvent({type:'item.completed',item:heldFinal});
@@ -114,25 +110,9 @@ export function startCodexSession(options, onEvent, onClose, {
     errorPasses++;errorsReviewed=failures.revision;
     await startTurn([{type:'text',text:'MANDATORY ERROR REPAIR REVIEW. Continue the existing task; this is a bounded check before revealing its final answer.\nTask: '+latestTask.slice(-4000)+failures.prompt(),text_elements:[]}]);
   }
-  async function reviewShort() {
-    onEvent({type:'visual_review',stage:'release',status:'reviewing',pass:production.passes+1});
-    const input = await production.review(latestTask,failures.prompt());
-    if (stopped || finished) return;
-    errorsReviewed=failures.revision;
-    await startTurn(options.vision === false ? input.filter(part => part.type === 'text') : input);
-  }
   function maybeFinish() {
     if(turnId||!completion||pendingSteers||transition||finished)return;
     if(completion.code)return finish(completion);
-    if (production) {
-      if (production.shouldReview()) {
-        transition=reviewShort().catch(error=>{if(!finished)finish({code:1,error:error.message});}).finally(()=>{transition=null;maybeFinish();});
-        return;
-      }
-      const warning = { en: production.warning('en'), ru: production.warning('ru') };
-      onEvent({type:'visual_review',stage:'release',status:warning[language]?'incomplete':'completed',passes:production.passes,localNotesAfter:warning[language]?[warning]:[]});
-      return finish(completion);
-    }
     if(vision&&!reviewUnavailable&&reviewCount<2&&(reviewCount===0||sceneRevision>seenRevision||failures.revision>errorsReviewed)){
       transition=review().catch(error=>{if(!finished)finish({code:1,error:error.message});}).finally(()=>{transition=null;maybeFinish();});return;
     }
@@ -151,7 +131,6 @@ export function startCodexSession(options, onEvent, onClose, {
   function observe(item){
     observePlaytestOwner(ownedPlaytests,item);
     failures.observe(item);
-    production?.observe(item);
     if(item.type==='command_execution'||item.type==='file_change')sceneRevision++;
     if(item.type==='mcp_tool_call'&&item.server==='studio_assets'){
       if(typeof item.arguments?.studio_id==='string')preferredStudio=item.arguments.studio_id;
@@ -166,16 +145,14 @@ export function startCodexSession(options, onEvent, onClose, {
     if(item.tool==='screen_capture'&&!item.error&&!item.result?.isError&&item.result?.content?.some(part=>part.type==='image')){seenRevision=sceneRevision;preferredView={studioId:preferredStudio,pose:{camera_position:item.arguments?.camera_position,look_at_position:item.arguments?.look_at_position}};}
     else if(!/^(screen_capture|list_|get_|search_|inspect_|script_read$|skill$|http_get$|wait_job_finished$)/.test(item.tool||'')){
       sceneRevision++;
-      if(!production&&!vision&&options.vision!==false&&options.studio&&/^(insert_asset|generate_mesh|generate_procedural_model|generate_texture|generate_material)$/.test(item.tool||''))vision=createVision(options);
+      if(!vision&&options.vision!==false&&options.studio&&/^(insert_asset|generate_mesh|generate_procedural_model|generate_texture|generate_material)$/.test(item.tool||''))vision=createVision(options);
     }
   }
   function acceptedCorrection(input){
     repeated = 0;
     latestTask=(latestTask+'\nLATEST USER CORRECTION:\n'+input.prompt).slice(-6000);
     if(input.environmentReferences?.length) environmentReferences=input.environmentReferences;
-    if (production && isStoryOnlyRequest(input.prompt)) production=null;
-    production?.correction();
-    if(!production&&!vision&&options.vision!==false&&options.studio&&needsVisualReview(input.prompt,input.images?.length>0))vision=createVision(options);
+    if(!vision&&options.vision!==false&&options.studio&&needsVisualReview(input.prompt,input.images?.length>0))vision=createVision(options);
     reviewCount=0;errorPasses=0;reviewUnavailable=false;visualWarnings.length=0;sceneRevision++;
   }
   function notification(method, params) {
@@ -210,7 +187,7 @@ export function startCodexSession(options, onEvent, onClose, {
       }
       if(method==='item/completed')observe(item);
       let structured=false;if(item.type==='agent_message'){try{structured=typeof JSON.parse(item.text)?.response==='string';}catch{}}
-      if((production||vision||failures.revision>0)&&item.type==='agent_message'&&(item.phase==='final_answer'||structured)){if(method==='item/completed')heldFinal=item;return;}
+      if((vision||failures.revision>0)&&item.type==='agent_message'&&(item.phase==='final_answer'||structured)){if(method==='item/completed')heldFinal=item;return;}
       onEvent({ type: method === 'item/started' ? 'item.started' : 'item.completed', item });
     }
     if (method === 'turn/completed' && (!turnId || params.turn.id === turnId)) {
@@ -270,7 +247,6 @@ export function startCodexSession(options, onEvent, onClose, {
     }
     if(vision){try{before=await capture('before');}catch{if(stopped||finished)throw new Error('Task stopped');}}
     const input=sessionInput(options);
-    if(production)input[0].text+='\n'+productionBrief;
     if(connection)input[0].text+='\nStudio MCP tools verified on this thread connection: '+connection.tools.join(', ')+'. Use only actual currently exposed tool functions; look up their exact runtime names before JavaScript calls. Do not call a guessed tools.mcp__... property.';
     if(before){input[0].text+='\nAn actual Studio baseline screenshot is appended after your attachments. Inspect its atmosphere, materials, spatial relationships and current lighting before editing. The app will require a visual review of the result before final completion.';input.push({type:'localImage',path:before.path});}
     await startTurn(input);

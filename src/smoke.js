@@ -348,7 +348,8 @@ export async function runSmoke(window, workspace, output) {
     await client.connect();
     const tools = await client.request('tools/list');
     assert.ok(tools.tools.some(t => t.name === 'blender_build'));
-    for (const name of ['short_character','short_voice','short_retime','short_render','short_preview','short_release_check','motion_audit_code','r6_motion_code']) assert.ok(tools.tools.some(t => t.name === name), 'Missing ' + name);
+    assert.ok(tools.tools.every(tool => !tool.name.startsWith('short_')), 'Short video tools must be absent');
+    for (const name of ['motion_audit_code','r6_motion_code']) assert.ok(tools.tools.some(t => t.name === name), 'Missing ' + name);
     const motionAudit = await client.request('tools/call', {name:'motion_audit_code',arguments:{actors:[{path:'Workspace.Actor'}]}});
     assert.equal(JSON.parse(motionAudit.content[0].text).status, 'recipe_only');
     const animationCraft=await client.request('tools/call',{name:'animation_reference',arguments:{role:'locomotion',style:'snappy'}});

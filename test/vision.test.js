@@ -6,7 +6,6 @@ import { StudioVision, needsVisualReview, visualReviewInput } from '../src/studi
 import { startCodexSession } from '../src/codex-session.js';
 import { summarizeEvent } from '../src/workspace.js';
 import { FailureReview } from '../src/failure-review.js';
-import { isShortProductionRequest, ShortProductionReview } from '../src/short-production.js';
 const base=path.resolve('.data/tests');await fs.mkdir(base,{recursive:true});
 const folder=()=>fs.mkdtemp(path.join(base,'vision-'));
 const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aH1sAAAAASUVORK5CYII=';
@@ -64,7 +63,7 @@ test('Result capture can follow the actual selected view without falsely claimin
  }finally{vision.close();}
 });
 
-async function fixture({capture,visualReview=true,productionReview}={}){
+async function fixture({capture,visualReview=true}={}){
  const cwd=await folder(),schema=path.join(cwd,'response.json');await fs.writeFile(schema,'{"type":"object"}');
  let hooks,turns=0,visionClosed=false;const calls=[],events=[],closed=[],shots=[];
  const emit=(method,params)=>hooks.onNotification(method,{threadId:'thread-A',...params});
@@ -74,56 +73,12 @@ async function fixture({capture,visualReview=true,productionReview}={}){
   if(method==='turn/steer')return{turnId:params.expectedTurnId};if(method==='turn/interrupt'){emit('turn/completed',{turn:{id:params.turnId,status:'interrupted'}});return{};}throw Error(method);
  }};
  const vision={async capture(stage,preferred){shots.push({stage,preferred});if(capture)return capture(stage,shots.length);return{path:path.join(cwd,stage+'-'+shots.length+'.png'),stage,studioId:'s1'};},close(){visionClosed=true;}};
- const session=startCodexSession({cli:{file:'fake',prefix:[]},studio:'fake-studio',assets:'fake-assets',cwd,prompt:productionReview?'Сделай ролик о ночном саде':'Build a moody night garden; keep the night atmosphere',visualReview,shortProduction:!!productionReview,responseSchema:schema,images:['user-reference.png'],threadId:'thread-A'},event=>events.push(event),result=>closed.push(result),{discoverMcp:async()=>[],createClient:(_,__,value)=>{hooks=value;return fake;},createVision:()=>vision,...(productionReview?{createProductionReview:()=>productionReview}: {})});
+ const session=startCodexSession({cli:{file:'fake',prefix:[]},studio:'fake-studio',assets:'fake-assets',cwd,prompt:'Build a moody night garden; keep the night atmosphere',visualReview,responseSchema:schema,images:['user-reference.png'],threadId:'thread-A'},event=>events.push(event),result=>closed.push(result),{discoverMcp:async()=>[],createClient:(_,__,value)=>{hooks=value;return fake;},createVision:()=>vision});
  const final=(id,text)=>emit('item/completed',{item:{id,type:'agentMessage',phase:'final_answer',text:JSON.stringify({title:'Garden',response:text})}});
  const complete=(n,status='completed')=>emit('turn/completed',{turn:{id:'turn-'+n,status}});
  const edit=id=>emit('item/completed',{item:{id,type:'mcpToolCall',server:'Roblox_Studio',tool:'execute_luau',arguments:{studio_id:'s1'},result:{content:[{type:'text',text:'Edited'}]}}});
  return{session,calls,events,closed,shots,final,complete,edit,emit,get turns(){return turns;},get visionClosed(){return visionClosed;}};
 }
-
-test('A one-request short hides premature results and reviews the changed export in the same task',async()=>{
- const first='a1c6385c-265f-4374-ba19-da060f83facf';
- const final='d33baa86-78c9-4bb7-a43a-3f53e156d27b';
- const checks=[];
- const gate=new ShortProductionReview('workspace',async (_, {job_id})=>{
-  checks.push(job_id);
-  return {report:{job_id,blockers:job_id===first?['missing narration']:[]},paths:[job_id+'.jpg']};
- });
- const f=await fixture({productionReview:gate});
- const render=(job,id)=>f.emit('item/completed',{item:{id,type:'mcpToolCall',server:'studio_assets',tool:'short_render',result:{content:[{type:'text',text:JSON.stringify({status:'short_rendered',job_id:job})}]}}});
- try{
-  await until(()=>f.turns===1);
-  render(first,'render-first');f.final('first','Premature ready');f.complete(1);
-  await until(()=>f.turns===2);
-  assert.equal(f.events.filter(e=>e.item?.type==='agent_message').length,0);
-  assert.match(f.calls.filter(c=>c.method==='turn/start')[1].params.input[0].text,/missing narration/);
-  render(final,'render-final');f.final('second','Fixed narration');f.complete(2);
-  await until(()=>f.turns===3);
-  assert.deepEqual(checks,[first,final]);
-  assert.equal(f.calls.filter(c=>c.method==='turn/start')[2].params.input[1].path,final+'.jpg');
-  f.final('last','Verified final MP4');f.complete(3);
-  await until(()=>f.closed.length===1);
-  assert.equal(f.shots.length,0);
-  assert.equal(f.events.filter(e=>e.item?.type==='agent_message').length,1);
-  assert.match(f.events.find(e=>e.item?.type==='agent_message').item.text,/Verified final MP4/);
- }finally{f.session.close();}
-});
-
-test('Draft requests do not trigger production and a script cannot satisfy a requested MP4',async()=>{
- assert.equal(isShortProductionRequest('Сделай 40-секундный Roblox-ролик с Тимом'),true);
- assert.equal(isShortProductionRequest('Сделай промпт для видео'),false);
- assert.equal(isShortProductionRequest('Сделай сценарий видео'),false);
- const gate=new ShortProductionReview('unused',()=>{throw Error('There is no export to inspect');});
- const f=await fixture({productionReview:gate});
- try{
-  await until(()=>f.turns===1);
-  f.final('first','Draft script');f.complete(1);await until(()=>f.turns===2);
-  f.final('last','Saved story draft');f.complete(2);await until(()=>f.closed.length===1);
-  const answer=f.events.find(e=>e.item?.type==='agent_message');
-  assert.match(answer.item.text,/финальный MP4 ещё не получен/);
-  assert.deepEqual(f.shots,[]);
- }finally{f.session.close();}
-});
 
 test('Original final is held until same-thread image review completes, preserving atmosphere and reference images',async()=>{
  const f=await fixture();try{
