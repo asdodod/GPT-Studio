@@ -56,7 +56,7 @@ function element(tag, text, className) { const n = document.createElement(tag); 
 function renderGuiStyles() {
   const select=$('gui-style');select.replaceChildren();
   for(const style of [{id:'auto',label:{ru:t('autoStyle'),en:t('autoStyle')}},...(state.styles || [])]){
-    const option=element('option',style.label[state.settings.language || 'ru'] || style.label.en);option.value=style.id;select.append(option);
+    const option=element('option',style.label[state.settings.language || 'en'] || style.label.en);option.value=style.id;select.append(option);
   }
   select.value=state.settings.guiStyle || 'auto';select.disabled=state.settings.uiDesignEnabled===false;
 }
@@ -321,10 +321,12 @@ function renderStatus() {
   $('render-preset').value = renderStyle.preset || 'studio';
   $('render-lighting').value = renderStyle.lighting || 'auto';
   for (const effect of ['outline','halo','sparkles','glow','gloss']) $('render-'+effect).checked = !!renderStyle[effect];
-  $('language').value = state.settings.language || 'ru'; $('theme').value = state.settings.theme || 'dark';
+  $('language').value = state.settings.language || 'en'; $('theme').value = state.settings.theme || 'dark';
   renderGuiStyles();
   $('animations').checked = state.settings.animations !== false;
-  const connected = [s.auth?.loggedIn && 'Codex', s.providers?.claude?.loggedIn && 'Claude Code'].filter(Boolean);
+  const router = s.providers?.openrouter;
+  const connected = [s.auth?.loggedIn && 'Codex', s.providers?.claude?.loggedIn && 'Claude Code',
+    (router?.saved || router?.environment) && 'OpenRouter'].filter(Boolean);
   $('account-dot').classList.toggle('connected', connected.length > 0);
   $('settings-open').title = connected.length ? connected.join(', ') : t('notConnected');
   $('auth-text').textContent = t(s.auth?.loggedIn ? 'connected' : 'notConnected'); $('login').hidden = !!s.auth?.loggedIn;
@@ -333,6 +335,9 @@ function renderStatus() {
   $('codex-download').hidden = !!s.cli; $('studio-download').hidden = !!s.studio; $('blender-download').hidden = !!s.blender;
   $('history-open').title = s.data ? s.data + '\\chats' : '';
   $('studio-status').querySelector('span:last-child').textContent = state.studioConnected ? 'Roblox Studio' : t('connectStudio');
+  $('studio-status').querySelector('.dot').classList.toggle('connected', !!state.studioConnected);
+  $('studio-check').disabled = !!state.studioChecking;
+  $('studio-check').textContent = t(state.studioChecking ? 'studioChecking' : 'connect');
   if (!$('studio-result').hidden && !activeNotices.has('studio-result')) {
     $('studio-result').textContent = t(state.studioChecking ? 'studioChecking' : state.studioConnected ? 'studioConnected' : 'studioWaiting');
   }
@@ -359,16 +364,17 @@ function renderProviderStatus() {
   }
 }
 async function checkStudio() {
+  if (state.studioChecking) return;
   activeNotices.delete('studio-result');
   state.studioChecking = true;
-  $('studio-result').hidden = false; $('studio-result').textContent = t('studioChecking');
+  $('studio-result').hidden = false;
+  renderStatus();
   try {
-    const result = await invoke('studio-check');
-    const text = result.studios.content?.filter(c => c.type === 'text').map(c => c.text).join('\n') || '';
-    let studios = []; try { studios = JSON.parse(text).studios || []; } catch {}
-    state.studioConnected = studios.length > 0;
-    $('studio-status').querySelector('.dot').classList.toggle('connected', state.studioConnected);
-  } catch (e) { showNotice('studio-result', e); throw e; }
+    state.studioConnected = (await invoke('studio-check')).connected;
+  } catch (e) {
+    state.studioConnected = false;
+    showNotice('studio-result', e);
+  }
   finally { state.studioChecking = false; renderStatus(); }
 }
 function closeModelPicker() { $('model-picker').hidden = true; $('model-label').setAttribute('aria-expanded', 'false'); }
@@ -414,7 +420,7 @@ async function openModelPicker(refresh = false) {
 function openSettings() {
   closeModelPicker(); $('auto-playtest').checked = !!state.settings.autoPlaytest; $('builder-enabled').checked = state.settings.builderEnabled !== false;
   $('design-enabled').checked = state.settings.uiDesignEnabled !== false;
-  $('animations').checked = state.settings.animations !== false; $('language').value = state.settings.language || 'ru'; $('theme').value = state.settings.theme || 'dark';
+  $('animations').checked = state.settings.animations !== false; $('language').value = state.settings.language || 'en'; $('theme').value = state.settings.theme || 'dark';
   showSettingsError(null); renderStatus(); $('settings').showModal();
 }
 const settingsTabs = [...document.querySelectorAll('#settings [role="tab"]')];
@@ -474,7 +480,7 @@ for (const control of document.querySelectorAll('[data-provider-save], [data-pro
       const result = await invoke('provider-key-save', { provider, key });
       state.status.providers = result.providers;
       state.settings = result.settings;
-      input.value = ''; showSettingsError(null); renderProviderStatus();
+    input.value = ''; showSettingsError(null); renderStatus();
     } catch (error) { showSettingsError(error); }
     finally { for (const button of buttons) button.disabled = false; }
   };
@@ -495,8 +501,8 @@ $('models-refresh').onclick = () => openModelPicker(true).catch(showError);
 $('model-effort').onchange = () => savePreferences({ effort: $('model-effort').value }).catch(showError);
 $('logs-open').onclick = () => invoke('logs-open').catch(showSettingsError);
 $('history-open').onclick = () => invoke('chat-data-open').catch(showSettingsError);
-$('studio-status').onclick = () => { openSettings(); checkStudio().catch(showSettingsError); };
-$('studio-check').onclick = () => checkStudio().catch(showSettingsError);
+$('studio-status').onclick = () => { openSettings(); checkStudio(); };
+$('studio-check').onclick = checkStudio;
 $('login').onclick = async () => { try { await invoke('auth-login'); $('auth-text').textContent = t('loginBrowser'); } catch (e) { showSettingsError(e); } };
 $('blender-pick').onclick = async () => { try { const file = await invoke('blender-pick'); if (file) { await savePreferences({ blenderPath: file }); state.status = await invoke('status'); renderStatus(); } } catch (e) { showSettingsError(e); } };
 $('builder-open').onclick = () => invoke('builder-open').catch(showSettingsError);
@@ -551,6 +557,7 @@ async function openAssetViewer(asset) {
 }
 $('viewer').addEventListener('close',()=>{++viewerGeneration;assetViewer?.dispose();assetViewer=null;});
 document.addEventListener('keydown', e => {
+  if ($('setup').open) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'v' && canPasteIntoComposer()) { e.preventDefault(); if (!e.repeat) pasteClipboard().catch(showError); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newChat().catch(showError); }
   if (e.key === 'Escape') { $('menu').hidden = true; closeModelPicker(); }
@@ -572,6 +579,111 @@ if (api.customFrame) {
   invoke('window-control',{action:'state'}).then(syncWindowButton).catch(showError);
   window.addEventListener('resize', closeModelPicker);
 }
+let setupWaiting = false;
+let setupSaving = false;
+function renderSetup() {
+  const router = !$('setup-form').hidden;
+  const key = state.status.providers?.openrouter || {};
+  for (const button of $('setup-language').children) {
+    button.setAttribute('aria-pressed', String(button.value === uiLanguage));
+    button.disabled = setupSaving;
+  }
+  $('setup-choice').hidden = router;
+  $('setup-title').textContent = router ? 'OpenRouter' : t('setupWelcome');
+  $('setup-intro').textContent = t(router ? 'setupRouterIntro' : 'setupIntro');
+  $('setup-key').required = !(key.saved || key.environment);
+  $('setup-key').placeholder = key.saved ? t('keySaved') : key.environment ? t('keyEnvironment') : 'sk-or-…';
+  $('setup-codex').disabled = setupWaiting || setupSaving;
+  $('setup-codex').textContent = t(setupWaiting ? 'loginBrowser' : state.status.auth.loggedIn ? 'setupExisting' : 'setupCodex');
+  $('setup-router').textContent = t(key.saved || key.environment ? 'setupUseRouter' : 'setupRouter');
+  $('setup-later').textContent = t(router ? 'setupBack' : 'setupLater');
+  for (const id of ['setup-save','setup-router','setup-later']) $(id).disabled = setupSaving;
+}
+function openSetup() {
+  $('setup-model').value = state.settings.openRouterModel;
+  $('setup-vision').checked = state.settings.openRouterVision;
+  $('setup-form').hidden = true;
+  showNotice('setup-error', null);
+  $('setup-bar').append($('window-controls'));
+  renderSetup();
+  $('setup').showModal();
+  $('setup-codex').focus();
+}
+async function finishSetup(values, key) {
+  if (setupSaving) return;
+  setupSaving = true;
+  renderSetup();
+  try {
+    if (key) {
+      const result = await invoke('provider-key-save', {provider:'openrouter', key});
+      state.status.providers = result.providers;
+      $('setup-key').value = '';
+    }
+    await savePreferences({...values, language:uiLanguage, setupComplete:true});
+    modelCatalogLoaded = false;
+    $('setup').close();
+    document.querySelector('.header-right').append($('window-controls'));
+    $('prompt').focus();
+  } catch (error) {
+    showNotice('setup-error', error);
+  } finally {
+    setupSaving = false;
+    renderSetup();
+  }
+}
+$('setup-reopen').onclick = () => { $('settings').close(); openSetup(); };
+$('setup-language').onclick = event => {
+  if (!event.target.matches('button')) return;
+  setLanguage(event.target.value);
+  renderSetup();
+  showNotice('setup-error', null);
+};
+$('setup-router').onclick = () => {
+  setupWaiting = false;
+  showNotice('setup-error', null);
+  $('setup-form').hidden = false;
+  renderSetup();
+  $('setup-key').focus();
+};
+$('setup-form').onsubmit = event => {
+  event.preventDefault();
+  const model = $('setup-model').value.trim();
+  const key = $('setup-key').value.trim();
+  if (!/^[a-z\d][a-z\d._-]{0,99}\/[a-z\d][a-z\d._:-]{0,149}$/i.test(model)) {
+    showNotice('setup-error', 'setupInvalidModel');
+    return;
+  }
+  if (!key && $('setup-key').required) return showNotice('setup-error', 'keyMissing');
+  finishSetup({model:'openrouter', openRouterModel:model, openRouterVision:$('setup-vision').checked}, key);
+};
+function continueWithCodex() {
+  return finishSetup({model:isExternalModel(state.settings.model) ? '' : state.settings.model});
+}
+$('setup-codex').onclick = async () => {
+  if (state.status.auth.loggedIn) return continueWithCodex();
+  setupWaiting = true;
+  showNotice('setup-error', null);
+  renderSetup();
+  try { await invoke('auth-login'); }
+  catch (error) {
+    setupWaiting = false;
+    renderSetup();
+    showNotice('setup-error', error);
+  }
+};
+$('setup-later').onclick = () => {
+  setupWaiting = false;
+  $('setup-key').value = '';
+  if ($('setup-form').hidden) return finishSetup({});
+  $('setup-form').hidden = true;
+  showNotice('setup-error', null);
+  renderSetup();
+  $('setup-router').focus();
+};
+$('setup').oncancel = event => {
+  event.preventDefault();
+  $('setup-later').click();
+};
 let refreshPending = false;
 api.onEvent(event => {
   if (event.type === 'provider.wait') {
@@ -587,7 +699,27 @@ api.onEvent(event => {
   if (event.type === 'chat.finished' && providerWait?.chatId === event.chatId) {clearInterval(waitTimer);providerWait=null;}
   if (event.type === 'window.state') return syncWindowButton(event.maximized);
   if (event.type === 'auth.output') return;
-  if (event.type === 'auth.finished') { modelCatalogLoaded = false; modelCatalog = []; invoke('status').then(s => { state.status = s; renderStatus(); updateBusy(); }).catch(showError); return; }
+  if (event.type === 'auth.finished') {
+    modelCatalogLoaded = false;
+    modelCatalog = [];
+    invoke('status').then(status => {
+      state.status = status;
+      renderStatus();
+      updateBusy();
+      if (!$('setup').open) return;
+      const resume = setupWaiting;
+      setupWaiting = false;
+      renderSetup();
+      if (resume && status.auth.loggedIn) return continueWithCodex();
+      if (resume) showNotice('setup-error', 'setupAuthFailed');
+    }).catch(error => {
+      setupWaiting = false;
+      if (!$('setup').open) return showError(error);
+      renderSetup();
+      showNotice('setup-error', error);
+    });
+    return;
+  }
   if (event.type === 'claude.connection') {
     claudePhase = event.phase === 'failed' || event.phase === 'connected' ? '' : event.phase;
     if (event.status) state.status = event.status;
@@ -610,11 +742,12 @@ api.onEvent(event => {
   if(event.type==='chat.finished')liveSummaries.delete(event.chatId);
   if (!refreshPending) { refreshPending = true; setTimeout(() => { refreshPending = false; refresh().catch(showError); }, 100); }
 });
-setLanguage('ru');
+setLanguage('en');
 window.appReady = (async () => {
   try {
     Object.assign(state, await invoke('bootstrap')); applyTheme(); setLanguage(state.settings.language); renderStatus(); renderChats();
     if (state.chats.length) await openChat(state.chats[0].id); else renderConversation();
+    if (!state.settings.setupComplete) openSetup();
     return { ready: true, chatCount: state.chats.length, codexDetected: !!state.status.cli };
   } catch (e) { showError(e); return { ready: false, error: e.message }; }
 })();

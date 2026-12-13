@@ -115,6 +115,20 @@ const translations = {
   }
 };
 const notices = {
+  STUDIO_MCP_NOT_FOUND: ['Не найден сервер Roblox Studio MCP. Проверьте установку Roblox Studio.', 'The Roblox Studio MCP server could not be found. Check your Roblox Studio installation.'],
+  STUDIO_DISCOVERY_FAILED: ['MCP не вернул список открытых проектов Roblox Studio. Повторите проверку.', 'MCP did not return a list of open Roblox Studio places. Try checking again.'],
+  setupOpen: ['Первоначальная настройка','Quick setup'],
+  setupWelcome: ['Добро пожаловать в GPT Studio','Welcome to GPT Studio'],
+  setupIntro: ['Выберите способ подключения модели.','Choose how to connect your model.'],
+  setupCodex: ['Войти в Codex через ChatGPT','Sign in to Codex with ChatGPT'],
+  setupExisting: ['Продолжить с Codex','Continue with Codex'],
+  setupRouter: ['Использовать ключ OpenRouter','Use an OpenRouter API key'],
+  setupUseRouter: ['Продолжить с OpenRouter','Continue with OpenRouter'],
+  setupRouterIntro: ['Укажите ключ и модель с поддержкой инструментов.','Enter your key and a model ID that supports tool calls.'],
+  setupLater: ['Настроить позже','Set up later'],
+  setupBack: ['Назад','Back'],
+  setupAuthFailed: ['Вход в Codex не завершён. Попробуйте ещё раз.','Codex sign-in didn’t finish. Try again.'],
+  setupInvalidModel: ['Укажите ID модели в формате автор/модель.','Enter the model ID in publisher/model format.'],
   logs: ['Журнал диагностики','Diagnostic logs'],
   STUDIO_LOOP: ['Модель трижды запросила один и тот же список Studio. Задача остановлена для экономии запросов. Проверьте активный проект или выберите другую модель.', 'The model requested the same Studio list three times. Stopped to save requests. Check the active place or choose another model.'],
   STUDIO_HANDSHAKE: ['Studio закрыл соединение MCP при запуске. Откройте проект, включите MCP и нажмите «Подключить Studio».', 'Studio closed the MCP connection during startup. Open a place, enable MCP and click Connect Studio.'],
@@ -205,7 +219,7 @@ const notices = {
   'Codex connection is closed': ['Соединение с Codex закрыто.', 'The Codex connection is closed.'],
   'Codex не ответил при загрузке моделей. Повторите попытку.': ['Codex не ответил при загрузке моделей. Повторите попытку.', 'Codex did not respond while loading models. Try again.']
 };
-let uiLanguage = 'ru';
+let uiLanguage = 'en';
 function t(key, args = {}) {
   const phrase = Object.hasOwn(translations[uiLanguage], key) ? translations[uiLanguage][key]
     : Object.hasOwn(notices, key) ? notices[key][uiLanguage === 'en' ? 1 : 0] : key;
@@ -245,7 +259,7 @@ function systemMessageText(message) {
   return message.role === 'error' ? failureText(message, 'agentFailed') : message.text;
 }
 function setLanguage(language) {
-  uiLanguage = language === 'en' ? 'en' : 'ru';
+  uiLanguage = language === 'ru' ? 'ru' : 'en';
   document.documentElement.lang = uiLanguage;
   document.querySelectorAll('[data-i18n]').forEach(node => { node.textContent = t(node.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach(node => { node.title = t(node.dataset.i18nTitle); node.setAttribute('aria-label', node.title); });

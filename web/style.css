@@ -457,3 +457,47 @@ dialog[open]::backdrop {animation:veil-in .18s ease-out}
 [data-window=toggle]:not(.restore) path,[data-window=toggle].restore rect {display:none}
 @container(max-width:700px){.custom-frame #assets-open span {display:none}.custom-frame .header-right {gap:3px}#window-controls button {width:32px}}
 @container(max-width:540px){.custom-frame #chat-title {display:none}}
+#setup {
+  inset:0; margin:0; border:0; border-radius:0; box-shadow:none;
+  width:100%; height:100%; max-width:none; max-height:none;
+  background:radial-gradient(ellipse 52% 55% at 50% 26%,var(--glow),transparent),var(--bg);
+  color:var(--text); overflow:auto; animation:none;
+}
+#setup::backdrop {background:var(--bg); animation:none}
+#setup-bar {
+  display:flex; align-items:center; justify-content:flex-end; gap:16px;
+  padding:12px 14px; app-region:drag;
+}
+#setup-language {display:inline-flex; padding:4px; gap:4px; margin:12px auto 25px; border:1px solid var(--border); border-radius:13px; background:var(--surface)}
+#setup-language button {font-size:14px; font-weight:500; min-width:102px; padding:8px 16px; border-radius:9px; color:var(--text)}
+#setup-language button:hover {background:var(--hover)}
+#setup-language button[aria-pressed=true] {background:var(--button); color:var(--button-text)}
+.setup-body {width:min(460px,90%); margin:auto; padding:16px 0 clamp(42px,11vh,120px); text-align:center}
+.setup-body h1 {margin:18px 0 8px; font-size:clamp(28px,3vw,36px); font-weight:600; line-height:1.12; letter-spacing:-.05em; text-wrap:balance}
+.setup-body p {margin:0 auto 29px; font-size:15px; line-height:1.5; text-wrap:balance}
+.setup-body img {display:block; margin-inline:auto; filter:grayscale(1)}
+[data-theme=light] .setup-body img {filter:grayscale(1) invert(1)}
+#setup-choice,#setup-form {display:grid; gap:12px; margin:auto; max-width:364px}
+#setup .button {width:100%; min-height:48px; border-radius:13px; font-size:15px; font-weight:550}
+#setup .button.primary {background:linear-gradient(170deg,var(--button),color-mix(in srgb,var(--button) 86%,var(--bg))); color:var(--button-text)}
+#setup .button:disabled {opacity:.65}
+#setup-form {text-align:left; max-width:418px; gap:17px}
+#setup-form label {display:grid; gap:7px; font-size:13px; font-weight:500}
+#setup-form input:not([type=checkbox]) {background:var(--surface); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:12px 14px; width:100%; font:inherit}
+.setup-options {display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
+#setup-form .setup-options label {display:flex; align-items:center; font-weight:400}
+.setup-options button,#setup-later {color:var(--muted); font-size:13px; padding:5px 0}
+#setup-later {margin-top:19px; padding:7px 12px}
+#setup-later:hover,.setup-options button:hover {color:var(--text)}
+#setup-error:not(:empty) {margin-top:14px; text-wrap:balance}
+#setup :focus-visible {outline:2px solid var(--focus); outline-offset:3px}
+@media(max-height:700px) {
+  #setup-language {margin:4px auto 14px}
+  #setup-bar {padding:5px 12px}
+  #setup-form {gap:10px}
+  .setup-body {padding:0 0 12px}
+  .setup-body img {width:52px; height:52px}
+  .setup-body h1 {margin-top:9px}
+  .setup-body p {margin-bottom:16px}
+  #setup-later {margin-top:10px}
+}

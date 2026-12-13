@@ -1,10 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ensureStudioTools} from '../src/studio-connection.js';
+import {discoverStudioWindows, ensureStudioTools} from '../src/studio-connection.js';
 import {startCodexSession} from '../src/codex-session.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 const full=['get_studio_state','execute_luau','screen_capture'];
+test('Connect waits when the MCP process initially returns an empty list', async () => {
+  const place = { id: 'place-1' };
+  const pauses = [];
+  let calls = 0;
+  const client = { async request(method, params) {
+    assert.equal(method, 'tools/call');
+    assert.equal(params.name, 'list_roblox_studios');
+    if (++calls < 3) return { content: [{ type: 'text', text: '{"studios":[]}' }] };
+    return { structuredContent: { studios: [place] } };
+  } };
+  assert.deepEqual(await discoverStudioWindows(client, { wait: async ms => pauses.push(ms) }), [place]);
+  assert.deepEqual(pauses, [400, 800]);
+  assert.equal(calls, 3);
+});
+
+test('Connect distinguishes an unavailable window from a failed list request', async () => {
+  let calls = 0;
+  const client = { async request() {
+    calls++;
+    return { content: [{ type: 'text', text: '{"studios":[]}' }] };
+  } };
+  const wait = async () => {};
+  assert.deepEqual(await discoverStudioWindows(client, { wait }), []);
+  assert.equal(calls, 6);
+  client.request = async () => ({ isError: true, content: [{ type: 'text', text: 'Failed to list' }] });
+  await assert.rejects(discoverStudioWindows(client, { wait }), /STUDIO_DISCOVERY_FAILED/);
+});
 function fixture(snapshots){const calls=[];let n=0;return {calls,async request(method,params){calls.push({method,params});if(method==='config/mcpServer/reload')return{};const tools=snapshots[Math.min(n++,snapshots.length-1)];return {data:[{name:'Roblox_Studio',tools:Object.fromEntries(tools.map(t=>[t,{}]))}]};}};}
 test('Ready thread catalog needs no reload and scopes inspection to the actual thread',async()=>{
  const c=fixture([full]);const r=await ensureStudioTools(c,'thread');assert.equal(r.reloaded,false);assert.equal(c.calls.length,1);assert.equal(c.calls[0].params.threadId,'thread');assert.equal(c.calls[0].params.serverName,'Roblox_Studio');

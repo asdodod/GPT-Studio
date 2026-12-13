@@ -14,11 +14,35 @@ export async function runSmoke(window, workspace, output) {
   const initial = await js('window.appReady');
   assert.equal(initial?.ready, true, initial?.error);
   assert.equal(window.getTitle(), 'GPT Studio');
+  await fs.mkdir(output, { recursive: true });
+  if (await js("$('setup').open")) {
+    assert.equal(await js("document.documentElement.lang"), 'en');
+    await screenshot('setup-english');
+    assert.ok(await js("Math.abs(document.querySelector('.setup-body img').getBoundingClientRect().x + document.querySelector('.setup-body img').width/2 - innerWidth/2) < 1"));
+    await js("$('setup-language').lastElementChild.click(); $('setup-router').click()");
+    assert.equal(await js("document.documentElement.lang"), 'ru');
+    await screenshot('setup-router');
+    await js("$('setup-model').value='wrong'; $('setup-key').value='fixture-key'; $('setup-form').requestSubmit()");
+    assert.equal(await js("$('setup-error').textContent"), await js("t('setupInvalidModel')"));
+    await js("$('setup-later').click(); $('setup-later').click()");
+    await js("new Promise(resolve => $('setup').open ? $('setup').addEventListener('close',()=>resolve(true),{once:true}) : resolve(true))");
+    assert.equal(await js("state.settings.setupComplete && !$('setup-key').value"), true);
+    await js("openSetup(); $('setup-router').click(); $('setup-key').value='temporary-setup-fixture'; $('setup-form').requestSubmit()");
+    await js("new Promise(resolve => $('setup').open ? $('setup').addEventListener('close',()=>resolve(true),{once:true}) : resolve(true))");
+    assert.equal(await js("state.settings.model"), 'openrouter');
+    assert.equal(await workspace.providerKeys.get('openrouter'), 'temporary-setup-fixture');
+    await js("invoke('provider-key-save',{provider:'openrouter',key:''}).then(result=>{state.status.providers=result.providers})");
+    if (await js('state.status.auth.loggedIn')) {
+      await js("openSetup(); $('setup-codex').click()");
+      await js("new Promise(resolve => $('setup').open ? $('setup').addEventListener('close',()=>resolve(true),{once:true}) : resolve(true))");
+      assert.equal(await js("state.settings.model"), '');
+    } else await js("savePreferences({model:''})");
+  }
+  await js("savePreferences({language:'ru'})");
   assert.equal(await js("activityLabel({text:'Визуальная проверка'})"),'Визуальная проверка');
   assert.equal(await js("document.getElementById('new-project')"), null);
   assert.equal(await js("window.studioCodex.invoke('project-add').then(() => false, () => true)"), true);
   assert.equal(await js("document.querySelector('#archive-filter, #archive-chat, .composer-foot, #connection-hint')"), null);
-  await fs.mkdir(output, { recursive: true });
   async function screenshot(name) {
     await Promise.race([
       js('new Promise(resolve => setTimeout(() => requestAnimationFrame(() => resolve(true)), 250))'),
@@ -285,6 +309,7 @@ export async function runSmoke(window, workspace, output) {
   await screenshot('gpt-studio-english');
   await new Promise(resolve => { window.webContents.once('did-finish-load', resolve); window.webContents.reload(); });
   assert.equal((await js('window.appReady')).ready, true);
+  assert.equal(await js("$('setup').open"), false);
   assert.equal(await js("modelDisplayName('gpt-6.3-astra')"),'GPT-6.3-Astra');
   if (selectedModel === 'gpt-6.3-astra') assert.match(await js("document.getElementById('model-label').textContent"), /^GPT-6\.3-Astra · /);
   assert.equal(await js("document.getElementById('render-preset').value"), 'vivid');

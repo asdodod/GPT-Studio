@@ -8,8 +8,8 @@ Build and inspect Roblox experiences from a Windows desktop chat. GPT Studio con
 
 ## Get started
 
-1. Download the **Windows x64 ZIP** from [Releases](https://github.com/asdodod/GPT-Studio/releases/latest). To verify the download, run `Get-FileHash` on the ZIP in PowerShell and compare it with `SHA256SUMS.txt`. Extract the entire archive and open **GPT Studio.exe**.
-2. Open **Settings**. Sign in with your own ChatGPT account through the bundled Codex CLI, or configure an OpenRouter API key and model under **Model providers**. For OpenRouter, choose a model that supports tool calls and structured output. Enable image input only if your model supports it.
+1. Download the **Windows x64 ZIP** from [Releases](https://github.com/asdodod/GPT-Studio/releases/latest). Close any running copy of GPT Studio, extract the entire archive into a new folder and open **GPT Studio.exe** from that folder. Update any shortcuts that still point to an older copy.
+2. On first launch, choose **English** (default) or **Русский**. Sign in to Codex with ChatGPT or enter an OpenRouter API key and model ID. Choose an OpenRouter model that supports tool calls and structured output. You can reopen this screen from **Settings → Quick setup**.
 3. Open a place in Roblox Studio. In the Assistant settings, enable **Studio as MCP server** under **MCP Servers**.
 4. Click **Connect Studio** in GPT Studio. Choose a model below the message box and start a new chat.
 
@@ -30,7 +30,7 @@ GPT Studio can edit the open place. Save a copy before large changes. Stopping a
 
 The Windows package includes the Codex CLI. It contains no signed-in account. The CLI can reuse an existing local login. Model access and usage limits depend on your provider. You can supply an OpenRouter key through Settings or `OPENROUTER_API_KEY`.
 
-Chat history and generated assets are stored under `%APPDATA%\gpt-studio`. Prompts, attachments, and relevant tool results may be sent to the selected provider. Optional voice services use your own credentials. Uninstalling the app preserves local data.
+Chat history and generated assets are stored under `%APPDATA%\gpt-studio`. Prompts, attachments, and relevant tool results may be sent to the selected provider. Replacing the portable app folder preserves local data.
 
 ## Build from source
 

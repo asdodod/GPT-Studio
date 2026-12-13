@@ -5,6 +5,7 @@ import { DATA, ROOT, atomicJson, findCodex, findStudioMcp, findBlender, containe
 import { Store } from './store.js';
 import { capture } from './process.js';
 import { McpClient } from './mcp-client.js';
+import { discoverStudioWindows } from './studio-connection.js';
 import { startCodexSession } from './codex-session.js';
 import { startClaudeSession } from './claude-session.js';
 import { claudeAuthStatus } from './claude-connection.js';
@@ -21,7 +22,7 @@ import { environmentPlanContext } from './environment-plan.js';
 import { buildingReferenceContext } from './building-reference.js';
 import { compactToolText } from './tool-summary.js';
 
-export const DEFAULT_SETTINGS = { theme: 'dark', language: 'ru', animations: true, autoPlaytest: false, builderEnabled: true, uiDesignEnabled: true, guiStyle: 'auto', model: '', effort: 'high', openRouterModel: OPENROUTER_DEFAULT, openRouterVision: true };
+export const DEFAULT_SETTINGS = { theme: 'dark', language: 'en', animations: true, autoPlaytest: false, builderEnabled: true, uiDesignEnabled: true, guiStyle: 'auto', model: '', effort: 'high', openRouterModel: OPENROUTER_DEFAULT, openRouterVision: true };
 
 export function summarizeEvent(event) {
   const item = event.item;
@@ -75,7 +76,10 @@ export class Workspace {
     this.vfxFile = prompts['roblox-vfx.md'];
     this.assetPromptFile = prompts['roblox-assets.md'];
     this.lightingPromptFile = prompts['roblox-lighting.md'];
-    this.settings = { ...DEFAULT_SETTINGS, ...await fs.readFile(path.join(this.data, 'settings.json'), 'utf8').then(JSON.parse).catch(() => ({})) };
+    const saved = await fs.readFile(path.join(this.data, 'settings.json'), 'utf8').then(JSON.parse).catch(() => null);
+    this.settings = { ...DEFAULT_SETTINGS, ...saved };
+    // Profiles created before the welcome screen already have preferences or chats.
+    this.settings.setupComplete = saved?.setupComplete ?? (saved !== null || this.store.list().length > 0);
     if (!this.activeProviders.has(providerSelection(this.settings).provider)) this.settings.model = '';
     if (!STYLE_IDS.includes(this.settings.guiStyle)) this.settings.guiStyle='auto';
     try { this.settings.renderStyle = resolveRenderStyle(this.settings.renderStyle); }
@@ -116,14 +120,13 @@ export class Workspace {
     return this.providerStatus();
   }
   async checkStudio() {
-    const executable = await findStudioMcp();
-    if (!executable) throw new Error('Roblox Studio MCP не найден. Установите актуальный Roblox Studio.');
+    const executable = await this.resolveStudio();
+    if (!executable) throw new Error('STUDIO_MCP_NOT_FOUND');
     const client = new McpClient(executable);
     try {
       await client.connect();
-      const tools = await client.request('tools/list');
-      const studios = await client.request('tools/call', { name: 'list_roblox_studios', arguments: {} });
-      return { tools: tools.tools.map(t => t.name), studios };
+      const windows = await discoverStudioWindows(client);
+      return { connected: windows.length > 0 };
     } finally { client.close(); }
   }
   listChats() { return this.store.list().map(c => ({ ...c, running: this.jobs.has(c.id) })); }
@@ -145,7 +148,7 @@ export class Workspace {
     await this.store.save(chat); return chat;
   }
   async saveSettings(values) {
-    const allowed = ['theme', 'language', 'animations', 'autoPlaytest', 'builderEnabled', 'uiDesignEnabled', 'guiStyle', 'model', 'effort', 'blenderPath', 'renderStyle', 'openRouterModel', 'openRouterVision', 'claudeAuthMethod'];
+    const allowed = ['theme', 'language', 'setupComplete', 'animations', 'autoPlaytest', 'builderEnabled', 'uiDesignEnabled', 'guiStyle', 'model', 'effort', 'blenderPath', 'renderStyle', 'openRouterModel', 'openRouterVision', 'claudeAuthMethod'];
     for (const key of Object.keys(values)) if (!allowed.includes(key)) throw new Error('Unknown setting');
     if (values.theme && !['dark', 'light', 'system'].includes(values.theme)) throw new Error('Invalid theme');
     if ('language' in values && !['ru', 'en'].includes(values.language)) throw new Error('Invalid language');
@@ -154,7 +157,7 @@ export class Workspace {
     validateProviderSettings(values);
     if ('model' in values && !this.activeProviders.has(providerSelection(values).provider)) throw new Error('PROVIDER_DISABLED');
     if ('claudeAuthMethod' in values && !['auto', 'key', 'cli'].includes(values.claudeAuthMethod)) throw new Error('Invalid Claude authentication method');
-    for (const key of ['animations', 'autoPlaytest', 'builderEnabled', 'uiDesignEnabled']) if (key in values && typeof values[key] !== 'boolean') throw new Error('Invalid setting');
+    for (const key of ['setupComplete', 'animations', 'autoPlaytest', 'builderEnabled', 'uiDesignEnabled']) if (key in values && typeof values[key] !== 'boolean') throw new Error('Invalid setting');
     const normalized = { ...values };
     if ('renderStyle' in values) normalized.renderStyle = resolveRenderStyle(values.renderStyle, this.settings.renderStyle);
     this.settings = { ...this.settings, ...normalized };
