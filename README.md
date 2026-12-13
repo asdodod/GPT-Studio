@@ -4,7 +4,7 @@ Build and inspect Roblox experiences from a Windows desktop chat. GPT Studio con
 
 [Download for Windows x64](https://github.com/asdodod/GPT-Studio/releases/latest) · [Русское руководство](README.ru.md) · [Build from source](#build-from-source)
 
-![GPT Studio in dark mode](docs/studio.png)
+![GPT Studio in dark mode](docs/studio-en.png)
 
 ## Get started
 
