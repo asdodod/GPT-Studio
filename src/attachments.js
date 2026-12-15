@@ -49,7 +49,7 @@ export async function stageAttachments(data, chatId, attachments) {
   return { cwd, images, files };
 }
 
-export async function retainedImages(cwd, attachments) {
+export async function retainedImages(cwd, attachments, limit=2) {
   const root = await fs.realpath(cwd);
   const images = [];
   for (const { id, kind, name } of (attachments || [])) {
@@ -61,7 +61,7 @@ export async function retainedImages(cwd, attachments) {
     if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
     const stat = await fs.stat(resolved).catch(() => null);
     if (stat?.isFile() && stat.size <= MAX_IMAGE_BYTES) images.push(resolved);
-    if (images.length === 2) break;
+    if (images.length === limit) break;
   }
   return images;
 }

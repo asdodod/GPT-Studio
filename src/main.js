@@ -5,6 +5,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { designIndex } from './design-system.js';
 
+// A GUI process can outlive the terminal that started it.
+for (const output of [process.stdout,process.stderr]) {
+  output?.on('error',error=>{
+    if(error.code!=='EPIPE'&&error.code!=='ERR_STREAM_DESTROYED')throw error;
+  });
+}
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const smoke = process.argv.includes('--smoke-test');
 const launchCheck = process.argv.includes('--launch-check');
@@ -12,7 +18,8 @@ const launchCheck = process.argv.includes('--launch-check');
 const userData = process.platform === 'win32' ? path.join(app.getPath('appData'), 'gpt-studio') : app.getPath('userData');
 app.setName('GPT Studio');
 app.setPath('userData', userData);
-if (process.platform === 'win32') app.setAppUserModelId('dev.gptstudio.desktop');
+const appId='dev.gptstudio.desktop';
+if (process.platform === 'win32') app.setAppUserModelId(appId);
 if (smoke) console.log('smoke: main loaded');
 if (smoke || launchCheck) app.setPath('userData', process.env.GPT_STUDIO_SMOKE_DATA || path.join(app.isPackaged ? app.getPath('temp') : ROOT, '.data', launchCheck ? 'launch-check' : 'smoke'));
 process.env.STUDIO_CODEX_DATA = app.getPath('userData');
@@ -49,7 +56,16 @@ function handle(channel, callback) {
     catch (e) { return { ok: false, error: e.message, messageKey: e.messageKey, messageArgs: e.messageArgs, diagnostic: e.diagnostic }; }
   });
 }
+const {designerAction}=await import('./thumb-desktop.js');
 function installHandlers() {
+  handle('gfx-file',async payload=>{
+    const {gfxFile}=await import('./thumb-chat.js');
+    const {image,file}=await gfxFile(workspace,payload);
+    if(image)return image;
+    shell.showItemInFolder(file);
+    return true;
+  });
+  handle('designer',payload=>designerAction(window,workspace,payload));
   handle('window-control', ({ action }) => {
     if (process.platform !== 'win32') throw new Error('Native title bar');
     switch (action) {
@@ -63,9 +79,10 @@ function installHandlers() {
   handle('bootstrap', async () => {
     const status = await workspace.status();
     await workspace.useOnlyConnectedEngine(status);
-    return { chats: workspace.listChats(), settings: workspace.settings, styles: designIndex(), status };
+    return { version: app.getVersion(), chats: workspace.listChats(), settings: workspace.settings, styles: designIndex(), status };
   });
   handle('status', () => workspace.status());
+  handle('opencode-models',({refresh})=>workspace.openCodeModels(!!refresh));
   handle('models-list', ({ refresh }) => workspace.getModels(!!refresh));
   handle('logs-open', async () => {
     const dir = path.join(workspace.data, 'logs');
@@ -141,8 +158,20 @@ function installHandlers() {
   handle('asset-open', async ({ id }) => { const asset = (await workspace.listAssets()).find(a => a.id === id); if (!asset) throw new Error('Asset not found'); const error = await shell.openPath(asset.folder); if (error) throw new Error(error); });
   handle('builder-open', async () => { const error = await shell.openPath(workspace.builderFile); if (error) throw new Error(error); });
   handle('link-open', async ({ target }) => {
-    const urls = { codex: 'https://developers.openai.com/codex/cli/', blender: 'https://www.blender.org/download/', studio: 'https://create.roblox.com/docs/studio/setup', claude: 'https://code.claude.com/docs/en/setup', openrouter: 'https://openrouter.ai/models' };
+    const urls = { opencode:'https://opencode.ai/docs/', codex: 'https://developers.openai.com/codex/cli/', blender: 'https://www.blender.org/download/', studio: 'https://create.roblox.com/docs/studio/setup', claude: 'https://code.claude.com/docs/en/setup', openrouter: 'https://openrouter.ai/models' };
     if (!urls[target]) throw new Error('Unknown link'); await shell.openExternal(urls[target]);
+  });
+  handle('opencode-login',async()=>{
+    const {findOpenCode}=await import('./opencode-session.js');
+    const {capture}=await import('./process.js');
+    const {withoutProviderKeys}=await import('./providers.js');
+    const cli=await findOpenCode();
+    if(!cli||process.platform!=='win32')throw Error('OPENCODE_NOT_INSTALLED');
+    const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+    const cmd='$ErrorActionPreference="Stop"; $p=Start-Process -FilePath $env:STUDIO_OC_PATH -ArgumentList @("auth","login") -WindowStyle Normal -Wait -PassThru; exit $p.ExitCode';
+    const r=await capture(ps,['-NoProfile','-NonInteractive','-Command',cmd],{cwd:workspace.data,env:{...withoutProviderKeys(process.env),STUDIO_OC_PATH:cli.file},timeout:600000});
+    if(r.code!==0)throw Error('OPENCODE_LOGIN_FAILED');
+    return true;
   });
   handle('auth-login', async () => {
     if (authChild) throw new Error('Вход уже выполняется');
@@ -165,6 +194,15 @@ else {
   await workspace.init();
   if (smoke) console.log('smoke: workspace ready');
   window = new BrowserWindow({ frame: process.platform !== 'win32', width: 1280, height: 860, minWidth: 800, minHeight: 600, show: !smoke, title: 'GPT Studio', icon: path.join(ROOT, 'assets', process.platform === 'win32' ? 'gpt-studio.ico' : 'gpt-studio.png'), backgroundColor: '#101010', autoHideMenuBar: true, webPreferences: { preload: path.join(ROOT, 'src', 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: !smoke } });
+  if(process.platform==='win32'){
+    // The Windows shell needs an actual file on disk to load a taskbar icon.
+    const appIconPath=path.join(app.isPackaged?path.join(process.resourcesPath,'app.asar.unpacked'):ROOT,'assets','gpt-studio.ico');
+    window.setIcon(appIconPath);
+    window.setAppDetails({
+      appId,appIconPath,appIconIndex:0,relaunchDisplayName:app.getName(),
+      relaunchCommand:app.isPackaged?`"${process.execPath}"`:`"${process.execPath}" "${ROOT}"`
+    });
+  }
   Menu.setApplicationMenu(null);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => { if (url !== indexUrl) event.preventDefault(); });

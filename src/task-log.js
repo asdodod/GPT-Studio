@@ -10,7 +10,7 @@ export function taskLog(data, provider) {
   const file = path.join(data, 'logs', 'studio.jsonl');
   return (event, fields = {}) => {
     if (!events.has(event)) return;
-    const row = { time:new Date().toISOString(), task, event, provider:['openrouter','codex'].includes(provider) ? provider : 'other' };
+    const row = { time:new Date().toISOString(), task, event, provider:['openrouter','codex','opencode'].includes(provider) ? provider : 'other' };
     for (const k of ['status','attempt','delayMs','ms','count']) if (Number.isSafeInteger(fields[k])) row[k]=fields[k];
     queue = queue.then(async () => {
       await fs.mkdir(path.dirname(file),{recursive:true});

@@ -1,3 +1,5 @@
+import {isGfxTask,parseGfxCard,priorGfxReference} from './thumb-chat.js';
+import {findOpenCode,startOpenCodeSession,listOpenCodeModels} from './opencode-session.js';
 import { taskLog } from './task-log.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +21,8 @@ import { developmentContext } from './development-reference.js';
 import { needsVisualReview, isEnvironmentReferenceRequest } from './studio-vision.js';
 import { resolveRenderStyle } from './render-style.js';
 import { environmentPlanContext } from './environment-plan.js';
+import { gamePlanContext } from './game-plan.js';
+import { gameFocus, gameDirection } from './game-review.js';
 import { buildingReferenceContext } from './building-reference.js';
 import { compactToolText } from './tool-summary.js';
 
@@ -40,7 +44,7 @@ export function summarizeEvent(event) {
   }
   if (item.type === 'mcp_tool_call') {
     const text = item.result?.content?.filter(c => c.type === 'text').map(c => c.text).join('\n') || '';
-    let artifact;
+    let artifact=parseGfxCard(item,text);
     if(item.server==='studio_assets'&&item.tool==='environment_plan'&&!item.error&&!item.result?.isError){
       try{const r=JSON.parse(text);if(r.status==='plan_drawing'&&/^[0-9a-f-]{36}$/.test(r.job_id||''))artifact={type:'environment-plan',id:r.job_id,label:String(r.label||'Environment working plan').slice(0,120)};}catch{}
     }
@@ -72,6 +76,7 @@ export class Workspace {
     await atomicJson(this.providerCatalog, DEEPSEEK_CATALOG);
     const prompts = await installPrompts(this.data, this.root);
     this.builderFile = prompts['roblox-builder.md']; this.designFile = prompts['roblox-ui.md']; this.animationFile = prompts['roblox-animation.md'];
+    this.gfxFile = prompts['roblox-gfx.md'];
     this.gameplayFile = prompts['roblox-gameplay.md'];
     this.vfxFile = prompts['roblox-vfx.md'];
     this.assetPromptFile = prompts['roblox-assets.md'];
@@ -102,6 +107,7 @@ export class Workspace {
       this.activeProviders.has('claude') ? this.resolveClaude().then(claudeAuthStatus) : null
     ]);
     const providers = Object.fromEntries(entries);
+    providers.opencode = {installed:!!(await findOpenCode())};
     providers.claude = { ...providers.claude, ...claude };
     for (const [id, state] of Object.entries(providers)) state.available = this.activeProviders.has(id);
     return providers;
@@ -130,6 +136,20 @@ export class Workspace {
     } finally { client.close(); }
   }
   listChats() { return this.store.list().map(c => ({ ...c, running: this.jobs.has(c.id) })); }
+  async openCodeModels(refresh=false) {
+    if(!this.activeProviders.has('opencode'))return [];
+    if(!refresh&&this.ocCache&&Date.now()-this.ocCache.at<300000)return this.ocCache.models;
+    if(!this.ocRequest)this.ocRequest=(async()=>{
+      const cli=await findOpenCode();
+      let models;
+      try{models=await listOpenCodeModels(cli,refresh)}
+      catch{models=refresh?await listOpenCodeModels(cli).catch(()=>[]):[]}
+      if(!models.length&&this.ocCache)return this.ocCache.models;
+      if(models.length)this.ocCache={at:Date.now(),models};
+      return models;
+    })().finally(()=>{this.ocRequest=null});
+    return this.ocRequest;
+  }
   async getModels(refresh = false) {
     const external = [...PROVIDER_MODELS, { model: 'openrouter', name: 'OpenRouter · ' + this.settings.openRouterModel }]
       .filter(entry => this.activeProviders.has(providerSelection({ model: entry.model }).provider));
@@ -144,11 +164,17 @@ export class Workspace {
   }
   async updateChat(id, values) {
     const chat = this.store.get(id);
+    if ('openCodeModel' in values) {
+      if(this.jobs.has(id)||this.startingSend)throw Error('TURN_NOT_ACTIVE');
+      if(chat.providerSelection?.id!=='opencode')throw Error('PROVIDER_NEW_CHAT');
+      validateProviderSettings({openCodeModel:values.openCodeModel});
+      chat.providerSelection.model=values.openCodeModel;
+    }
     if ('title' in values) { if (typeof values.title !== 'string' || !values.title.trim()) throw new Error('Title required'); chat.title = values.title.trim().slice(0, 100); chat.titleSource = 'manual'; }
     await this.store.save(chat); return chat;
   }
   async saveSettings(values) {
-    const allowed = ['theme', 'language', 'setupComplete', 'animations', 'autoPlaytest', 'builderEnabled', 'uiDesignEnabled', 'guiStyle', 'model', 'effort', 'blenderPath', 'renderStyle', 'openRouterModel', 'openRouterVision', 'claudeAuthMethod'];
+    const allowed = ['theme', 'language', 'setupComplete', 'animations', 'autoPlaytest', 'builderEnabled', 'uiDesignEnabled', 'guiStyle', 'model', 'effort', 'blenderPath', 'renderStyle', 'openRouterModel', 'openRouterVision', 'openCodeModel', 'claudeAuthMethod'];
     for (const key of Object.keys(values)) if (!allowed.includes(key)) throw new Error('Unknown setting');
     if (values.theme && !['dark', 'light', 'system'].includes(values.theme)) throw new Error('Invalid theme');
     if ('language' in values && !['ru', 'en'].includes(values.language)) throw new Error('Invalid language');
@@ -184,6 +210,9 @@ export class Workspace {
     try { for (const file of files) added.push(await this.attach(file)); return added; }
     catch (error) { await Promise.all(added.map(a => this.discardAttachment(a.id))); throw error; }
   }
+  async thumbnailInstructions() {
+    return (await fs.readFile(this.gfxFile,'utf8'))+'\n'+await fs.readFile(path.join(this.root,'prompts','thumbnail-designer.md'),'utf8');
+  }
   async send(id, text, attachmentIds = []) {
     if (!Array.isArray(attachmentIds) || attachmentIds.length > MAX_ATTACHMENTS || new Set(attachmentIds).size !== attachmentIds.length) throw new Error('ATTACHMENT_COUNT');
     if (typeof text !== 'string' || (!text.trim() && !attachmentIds.length) || text.length > 80000) throw new Error('Enter a message (up to 80,000 characters)');
@@ -195,20 +224,26 @@ export class Workspace {
     const selection = providerSelection(this.settings, chat);
     const { provider, model, effort, vision } = selection;
     if (!this.activeProviders.has(provider)) throw new Error('PROVIDER_DISABLED');
-    const cli = await (provider === 'claude' ? this.resolveClaude() : this.resolveCodex());
+    const cli = await (provider==='opencode'? findOpenCode():provider === 'claude' ? this.resolveClaude() : this.resolveCodex());
+    if(!cli&&provider==='opencode')throw Error('OPENCODE_NOT_INSTALLED');
     if (!cli) throw new Error(provider === 'claude' ? 'CLAUDE_NOT_INSTALLED' : 'Codex CLI is required.');
-    const key = provider === 'codex' || (provider === 'claude' && this.settings.claudeAuthMethod === 'cli') ? '' : await this.providerKeys.get(provider);
+    const key = provider === 'opencode' || provider === 'codex' || (provider === 'claude' && this.settings.claudeAuthMethod === 'cli') ? '' : await this.providerKeys.get(provider);
     if (!key && (provider === 'deepseek' || provider === 'openrouter')) throw new Error(provider === 'deepseek' ? 'DEEPSEEK_KEY_REQUIRED' : 'OPENROUTER_KEY_REQUIRED');
     const knowledgeQuery = [...chat.messages.filter(message=>message.role==='user').slice(-2).map(message=>message.text || ''),text].join('\n');
     const greeting = !attachmentIds.length && /^(?:hi|hello|hey|привет|здравствуй(?:те)?|ку|алло|ало|ау|тест|test)[.!?\s]*$/iu.test(text.trim());
     const log = taskLog(this.data, provider);
     log('start');
+    const gfx = isGfxTask(text,chat.messages,!!await fs.stat(path.join(this.data,'workspaces',chat.id,'thumbnail','project.json')).catch(()=>null));
     const studio = greeting ? null : await this.resolveStudio();
-    if (!studio && !greeting) log('studio.unavailable');
-    if (!studio && !greeting) throw new Error('Установите Roblox Studio. Официальный MCP-сервер не найден.');
+    if (!studio && !greeting && !gfx) log('studio.unavailable');
+    if (!studio && !greeting && !gfx) throw new Error('Установите Roblox Studio. Официальный MCP-сервер не найден.');
     const attachments = attachmentIds.map(id => { const a = this.attachments.get(id); if (!a) throw new Error('Attachment not found'); return a; });
     if (!vision && attachments.some(a => a.kind === 'image')) throw new Error('PROVIDER_TEXT_ONLY');
     const { cwd, images, files } = await stageAttachments(this.data, chat.id, attachments);
+    if(gfx&&vision&&!images.length){
+      const prior=priorGfxReference(text,chat.messages);
+      if(prior)images.push(...await retainedImages(cwd,prior,MAX_ATTACHMENTS));
+    }
     const resumeReference = /^(?:продолжай|доделай|continue|finish it)[.!\s]*$/i.test(text.trim()) ||
       (/^(?:продолж|додел|исправ|передел|continue\b|finish\b|fix\b|revise\b)/i.test(text.trim()) &&
        /\b(?:map|environment|island)\b|карт[аыуе]|остров|ландшафт|окружени/i.test(text));
@@ -218,18 +253,19 @@ export class Workspace {
       : undefined;
     const environmentReferences = !vision ? [] : isEnvironmentReferenceRequest(text) && images.length ? images.slice(0, 2)
       : priorReference ? await retainedImages(cwd, priorReference.attachments) : [];
+    const focus = gameFocus(text,chat.messages.filter(m=>m.role==='user').slice(-8).map(m=>m.text||''));
     const builderPrompt = (this.settings.builderEnabled ? await fs.readFile(this.builderFile, 'utf8') : '') + await environmentPlanContext(cwd);
     const designPrompt = this.settings.uiDesignEnabled ? (await fs.readFile(this.designFile, 'utf8'))+'\n'+designContext(this.settings.guiStyle,text) : '';
     const designReference = vision&&this.settings.uiDesignEnabled&&isUiDesignTask(text)?await materializeDesignGuide(cwd,resolveDesignDirection(this.settings.guiStyle,text),this.data):null;
     const animationPrompt = await fs.readFile(this.animationFile, 'utf8');
     const gameplayPrompt = (await fs.readFile(this.gameplayFile, 'utf8'))+'\n'+(await fs.readFile(this.vfxFile,'utf8'))+'\n'+(await fs.readFile(this.assetPromptFile,'utf8'))+'\n'+(await fs.readFile(this.lightingPromptFile,'utf8'))+'\n'+developmentContext(knowledgeQuery)+buildingReferenceContext(knowledgeQuery);
-    const job = { starting: true, stopped: false, failed: false, queue: Promise.resolve(), vision }; this.jobs.set(id, job);
+    const job = { starting: true, stopped: false, failed: false, queue: Promise.resolve(), vision, gfx }; this.jobs.set(id, job);
     job.done = new Promise(resolve => { job.resolveDone = resolve; });
     job.processReady = new Promise(resolve => { job.resolveProcess = resolve; });
     try {
       if (!chat.messages.length && chat.titleSource !== 'manual') { chat.title = this.settings.language === 'en' ? 'New chat' : 'Новый чат'; chat.titleSource = 'pending'; }
-      if (!chat.providerSelection) chat.providerSelection = { provider, id: provider === 'codex' ? '' : selection.id, ...(provider === 'openrouter' ? { model, vision } : {}) };
-      await this.store.append(chat, { role: 'user', text: text.trim(), attachments: attachments.map(publicAttachment) });
+      if (!chat.providerSelection) chat.providerSelection = { provider, id: provider === 'codex' ? '' : selection.id, ...(['opencode','openrouter'].includes(provider) ? { model, vision } : {}) };
+      await this.store.append(chat, { role: 'user', text: text.trim(), attachments: attachments.map(publicAttachment),...(gfx?{gfx:true}:{}) });
       this.emit({ type: 'chat.updated', chatId: id });
       const env = { ...withoutProviderKeys(process.env), STUDIO_CODEX_DATA: this.data };
       if (key) env[PROVIDER_KEYS[provider]] = key;
@@ -243,7 +279,18 @@ export class Workspace {
         options.builderPrompt = options.designPrompt = options.animationPrompt = options.gameplayPrompt = '';
       }
       options.environmentReferences = environmentReferences;
-      if (environmentReferences.length) options.visualReview = true;
+      if (gfx) {
+        options.studioOptional=true;
+        options.thumbnailPrompt = await this.thumbnailInstructions();
+        options.environmentReferences=[];options.designReference=null;
+        options.visualReview=false;
+        options.gameFocus={};
+      } else if (!greeting) {
+        options.gameFocus = focus;
+        options.gameplayPrompt += await gamePlanContext(cwd) + gameDirection(focus);
+        if (focus.full || focus.model || focus.realism) options.visualReview = true;
+      }
+      if (!gfx && environmentReferences.length) options.visualReview = true;
       const event = e => {
         job.queue = job.queue.then(async () => {
           if (e.type === 'thread.started') { chat.threadId = e.thread_id; await this.store.save(chat); }
@@ -270,7 +317,7 @@ export class Workspace {
           this.jobs.delete(id); job.resolveDone(); this.emit({ type: 'chat.finished', chatId: id });
         }).catch(e => { this.jobs.delete(id); job.resolveDone(); this.emit({ type: 'app.error', message: e.message }); });
       };
-      job.process = (provider === 'claude' ? this.runClaude : this.run)(options, event, closed); job.starting = false;
+      job.process = (provider==='opencode'?startOpenCodeSession:provider === 'claude' ? this.runClaude : this.run)(options, event, closed); job.starting = false;
       job.resolveProcess(job.process);
       if (job.stopped) job.process.stop();
       await Promise.all(attachments.map(a => this.discardAttachment(a.id)));
@@ -285,13 +332,21 @@ export class Workspace {
       if (job.ending || this.jobs.get(id) !== job) { await job.done; return this.send(id, text, attachmentIds); }
       const attachments = attachmentIds.map(id => { const attachment = this.attachments.get(id); if (!attachment) throw new Error('Attachment not found'); return attachment; });
       if (!job.vision && attachments.some(a => a.kind === 'image')) throw new Error('PROVIDER_TEXT_ONLY');
-      const { images, files } = await stageAttachments(this.data, id, attachments);
+      const { cwd, images, files } = await stageAttachments(this.data, id, attachments);
+      // A reference and its caption often arrive as separate corrections during a build.
+      const enterArt = !job.gfx && isGfxTask(text, [], false);
+      const thumbnailPrompt = enterArt ? await this.thumbnailInstructions() : undefined;
+      if (enterArt && job.vision && !images.length) {
+        const previous = this.store.get(id).messages.findLast(m => m.role === 'user');
+        if (previous?.correction) images.push(...await retainedImages(cwd, previous.attachments, MAX_ATTACHMENTS));
+      }
       const process = await job.processReady;
       if (job.stopped || this.closing) throw new Error('TASK_STOPPED');
       if (job.ending || !process) { await job.done; return this.send(id, text, attachmentIds); }
       const correction = job.queue.then(async () => {
-        const result = await process.steer({ prompt: text.trim() || (this.settings.language === 'en' ? 'Apply this attachment to the current task.' : 'Учти это вложение в текущей задаче.'), images, attachedFiles: files });
-        await this.store.append(this.store.get(id), { role: 'user', text: text.trim(), attachments: attachments.map(publicAttachment), correction: true });
+        const result = await process.steer({ prompt: text.trim() || (this.settings.language === 'en' ? 'Apply this attachment to the current task.' : 'Учти это вложение в текущей задаче.'), images, attachedFiles: files, ...(enterArt ? {thumbnailPrompt} : {}) });
+        if (enterArt) job.gfx = true;
+        await this.store.append(this.store.get(id), { role: 'user', text: text.trim(), attachments: attachments.map(publicAttachment), correction: true, ...(enterArt ? {gfx:true} : {}) });
         return result;
       });
       job.queue = correction.catch(() => {});

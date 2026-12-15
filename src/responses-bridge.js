@@ -8,7 +8,7 @@ const maxBody = 128 * 1024 * 1024;
 const wireName = name => name.length <= 64 ? name
   : name.slice(0, 43) + '_' + createHash('sha256').update(name).digest('hex').slice(0, 20);
 
-export function mapResponsesRequest(body, provider) {
+export function mapResponsesRequest(body, provider, studioId) {
   const names = new Map();
   const tools = [];
   for (const tool of body.tools || []) {
@@ -31,7 +31,18 @@ export function mapResponsesRequest(body, provider) {
     const { namespace, ...rest } = item;
     return { ...rest, name: wireName(namespace ? namespace + '__' + item.name : item.name) };
   }) : body.input;
-  return { body: { ...body, tools, input }, names };
+  const mapped={...body,tools,input};
+  // Keep replayed calls paired with their original output. Only the list
+  // operation in the next live catalog is redundant, never the history.
+  const discovery='mcp__Roblox_Studio__list_roblox_studios';
+  if(provider==='openrouter'&&typeof studioId==='string'&&/^[a-z\d_-]{1,100}$/i.test(studioId)&&
+      (!body.tool_choice||body.tool_choice==='auto'||body.tool_choice==='required')&&
+      tools.some(t=>t.name===discovery)&&tools.some(t=>t.name.startsWith('mcp__Roblox_Studio__')&&t.name!==discovery)){
+    mapped.tools=tools.filter(t=>t.name!==discovery);
+    mapped.instructions=[body.instructions,
+      'Studio discovery already succeeded in this turn. The only open place was in Edit mode with studio_id="'+studioId+'". If this is the intended place, reuse that ID for the next relevant Studio operation. Follow the latest correction, use existing inspection results and avoid repeating the plan. If the requested place is different, ask before acting.'].filter(Boolean).join('\n');
+  }
+  return {body:mapped,names};
 }
 
 function restoreEvent(event, names) {
@@ -69,7 +80,7 @@ async function forwardEvents(stream, response, names) {
   response.end();
 }
 
-export async function startResponsesBridge(provider, key, { fetcher = fetch, wait = sleep, log = () => {} } = {}) {
+export async function startResponsesBridge(provider, key, { fetcher = fetch, wait = sleep, log = () => {}, getStudio = () => undefined } = {}) {
   const upstream = providers[provider];
   let limited = false;
   const token = randomBytes(32).toString('hex');
@@ -92,7 +103,7 @@ export async function startResponsesBridge(provider, key, { fetcher = fetch, wai
           if (size > maxBody) throw new Error('Request exceeds the size limit.');
           chunks.push(chunk);
         }
-        mapped = mapResponsesRequest(JSON.parse(Buffer.concat(chunks)), provider);
+        mapped = mapResponsesRequest(JSON.parse(Buffer.concat(chunks)), provider, getStudio());
       }
       const send = () => fetcher(upstream + relative.pathname + relative.search, {
         method: request.method,
