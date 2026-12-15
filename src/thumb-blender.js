@@ -85,8 +85,12 @@ async function appearancePlate(folder,stage,args){
 
 // The editor clips by alpha. A grayscale PNG on its own would select the entire frame.
 export async function passLayers(dir,folder,width,height){
+  // Normalize the trusted root once. Windows TEMP may use an 8.3 alias.
+  const rootDir=await fs.realpath(dir);
+  const relative=path.relative(dir,folder);
+  if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw Error('Invalid render pass path');
   async function read(name){
-    const root=path.join(folder,name);
+    const root=path.join(rootDir,relative,name);
     const files=(await fs.readdir(root)).filter(file=>file.endsWith('.png'));
     if(files.length!==1)throw Error('Expected one '+name+' pass');
     const file=path.join(root,files[0]);
@@ -131,7 +135,7 @@ export async function renderThumbnail(dir,data,args){
   if(typeof python!=='string'||python.length>200000)throw Error('Expected up to 200000 characters of Python');
   if(args.bloom!=null&&(!Number.isFinite(args.bloom)||args.bloom<0||args.bloom>1))throw Error('Use bloom 0..1');
   if(sceneId!=null&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(String(sceneId)))throw Error('Invalid sceneId');
-  const root=path.resolve(dir,'renders');
+  const root=path.resolve(sceneId?await fs.realpath(dir):dir,'renders');
   let base;
   if(sceneId){
     base=path.join(root,sceneId,'scene.blend');

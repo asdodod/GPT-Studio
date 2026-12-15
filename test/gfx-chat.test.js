@@ -81,7 +81,7 @@ test('a final Blender card opens its full PNG without a second export, excluding
   await fs.mkdir(folder,{recursive:true});
   await fs.writeFile(path.join(folder,'render.png'),Buffer.from('89504e470d0a1a0a','hex'));
   const read=action=>gfxFile(ws,{chatId,id:artifact.id,action});
-  assert.equal((await read('png')).file,path.join(folder,'render.png'));
+  assert.equal((await read('png')).file,await fs.realpath(path.join(folder,'render.png')));
   assert.match((await read('full')).image,/^data:image\/png/);
   await assert.rejects(read('psd'),/No export/);
   artifact.quality='draft';

@@ -38,12 +38,17 @@ export async function stageAttachments(data, chatId, attachments) {
   const cwd = contained(path.join(data, 'workspaces'), chatId);
   await fs.mkdir(cwd, { recursive: true });
   const images = [], files = [];
+  const realCwd = await fs.realpath(cwd);
   for (const attachment of attachments) {
     const relative = path.join('attachments', attachment.id, attachment.name);
     const destination = contained(cwd, relative);
     await fs.mkdir(path.dirname(destination), { recursive: true });
     await fs.copyFile(attachment.path, destination);
-    if (attachment.kind === 'image') images.push(destination);
+    if (attachment.kind === 'image') {
+      const resolved = await fs.realpath(destination);
+      if (path.relative(realCwd, resolved) !== relative) throw Error('Unexpected attachment path');
+      images.push(resolved);
+    }
     files.push({ name: attachment.name, path: relative, kind: attachment.kind });
   }
   return { cwd, images, files };

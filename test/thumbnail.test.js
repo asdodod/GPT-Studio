@@ -33,6 +33,15 @@ test('Blender auxiliary passes produce complementary alpha masks and tinted dist
   const pixel=await sharp(r.png).extract({left:489,top:256,width:1,height:1}).raw().toBuffer();
   assert.ok(pixel[2]>pixel[0]);
   await assert.rejects(passLayers(dir,dir,3,1),/Misaligned/);
+  const other=await temporary(t);
+  const alias=path.join(other,'alias');
+  const type=process.platform==='win32'?'junction':'dir';
+  await fs.symlink(dir,alias,type);
+  const viaAlias=await passLayers(alias,alias,2,1);
+  assert.deepEqual(await alpha(viaAlias.subjectMask),[255,0]);
+  await assert.rejects(passLayers(dir,other,2,1),/Invalid render pass path/);
+  await fs.symlink(dir,path.join(dir,'redirect'),type);
+  await assert.rejects(passLayers(dir,path.join(dir,'redirect'),2,1),/Invalid render pass path/);
 });
 test('OpenCode preserves provider/model on resume and stays separate from Codex',()=>{
   const settings={model:'opencode',openCodeModel:'local/test'};
