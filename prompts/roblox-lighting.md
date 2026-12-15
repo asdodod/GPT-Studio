@@ -34,6 +34,14 @@ Model the housing, recess, diffuser/lens and mounting relationship. Use restrain
 
 Use reference values to understand the relationship between key light, ambient fill, material response and the sky. Set values for the new scene and verify them from its actual camera. Read which effects are enabled and keep the original scene assets separate.
 
+## High fidelity at walking and running speed
+
+Only for a realistic environment. Choose one representative route through an entrance, a useful room and a contrasting space. Test it from both directions before expanding. Give each area its own silhouette, activity and lighting logic while reusing a coherent kit. Build a credible cross-section. Connect the ceiling to beams, support long spans, terminate pipes and trays, seat fixtures on brackets, give large doors pockets for travel and continue floor seams through transitions. Inspect low and reverse angles as well as the forward camera.
+
+Use large planes with controlled tonal variation. Read material identity through broad versus tight highlights, joint scale, edge treatment and contact shadows. Adjust surface response under grazing light before adding grime. Tie wear to feet, carts, hands, drips or repairs. Avoid equally noisy surfaces, uniformly glossy floors and floating trim. Reserve high-frequency detail for reachable objects. Cluster props by activity, preserve clear paths, and give repetitive bays distinct landmarks. A bright exterior should reveal the interior structure as the camera crosses back inside. Keep contact and intermediate values visible under both lighting conditions.
+
+Review one uninterrupted traversal when possible. Look for repetitive tiling, shimmering seams, transparent sorting, a character turning into a silhouette, sudden camera compression, doors streaming without frames, and lights appearing after their pools should be visible. Check a lower quality level where feasible. Spend geometry and shadow budget where the player can perceive it. Confirm collision and navigation after visual simplification. Preserve stylized art when requested.
+
 ## Review at player scale and respect performance
 
 Capture the approach, main gameplay space, darkest required route, a close fixture/material view and a transition between areas as relevant. Compare before and after from the same views. Read the unaltered screenshots; do not brighten them externally and call that an in-game fix. Fix the largest weakness, then capture again after a meaningful revision. A moody view must still communicate where a player can move, what a step edge is and where the focal destination lies. Look for washed-out surfaces, spotty coverage, black silhouettes against black backgrounds, blown highlights, flicker and lighting seams. Preserve intentional visibility mechanics in horror/stealth games.

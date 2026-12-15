@@ -4,6 +4,14 @@ Apply to construction/environment work in proportion to the request. The user's 
 
 Default to coherent, clean construction in the requested visual style. Ordinary Roblox stylization is enough when it fits. Spend effort on believable proportions, closed seams, level contacts, clear openings and readable composition. Use elaborate photoreal materials or lighting only when requested or clearly necessary for that brief. For video sets, finish what the shot sequence reveals and check every final camera angle; apply gameplay clearance checks when the set is also playable.
 
+## Establish a view worth building
+
+Choose the view that proves the brief. For a game use the player's actual spawn height, approach and first turn. For a staged image use the intended crop. If a reference exists, locate its horizon, dominant masses, foreground edge, open route, brightest patch and depth cues. Match the relationships that explain the style. Preserve the user's requested identity and layout constraints. Avoid dressing a different spatial arrangement in the reference palette and calling it a match.
+
+Block the large forms and take a real camera view before repeating any module. Check what reads first and what pulls the eye toward the next destination. Move the camera, landmarks, openings and occluders until their projected silhouettes separate. Check another approach for playable scenes. If everything is equally bright, equally spaced or equally detailed, design contrast through scale, rhythm, open space and light. Leave quiet surfaces where the eye needs rest.
+
+Finish one representative section with its actual materials, lighting, joints and a human-scale cue. Inspect both the gameplay distance and the closest permitted view. Fix the prototype before extending it across the map. Spend modeling effort on the recognizable outer contour, transitions and contact points of the most visible objects. A continuous organic form needs shaped profiles and intentional joint transitions. A stack of overlapping spheres or uniformly softened blocks is only a proxy unless the requested style uses those visible shapes. Keep intentionally graphic forms crisp. Recheck the completed scene from the original views and repair any lost focal path before adding decoration.
+
 ## 1. Find the idea
 
 Infer a compact brief: what people do here, what the place feels like, its style, time, scale, principal landmark and one memorable spatial idea. Respect an existing place. State a short assumption only when useful; ask only for a consequential missing choice. Do not start by scattering props, drawing a huge baseplate or choosing a universal lighting preset.

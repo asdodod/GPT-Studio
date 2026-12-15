@@ -28,9 +28,17 @@ import { uploadTextures } from './texture-upload.js';
 import { flameReference } from './vfx-flame.js';
 import { stageTextures } from './texture-preview.js';
 import { installPlayer, captureVfx } from './vfx-workflow.js';
+import { modelViews, modelViewsTool } from './model-views.js';
+import { gamePlan, gamePlanTool } from './game-plan.js';
+import { gameProbe, gameProbeTool } from './game-probe.js';
 
 const renderEffectsPython = await fs.readFile(new URL('./render-effects.py', import.meta.url), 'utf8');
+import {thumbTools} from './thumb-project.js';
 const tools = [
+  ...thumbTools,
+  modelViewsTool,
+  gamePlanTool,
+  gameProbeTool,
   {
     name: 'r6_motion_code',
     description: 'Get original editable Studio code for an assembled R6 cinematic actor: straight level walk with alternating ground support, ease in and settle, and a shoulder-pivot reach/prop grip. Use for ordinary R6 walk and reach before improvising the shot. Returns install_code (run in Studio Edit) and usage for a scene-local timeline. Bind the real rest-pose R6 with only the root anchored; stop other animation writers. Use actual floor points, check the returned duration, and tune the shot. No scene edit or QA performed by this call.',
@@ -186,6 +194,10 @@ print('STUDIO_CODEX_BUILD_COMPLETE')
 `;
 }
 async function call(name, args) {
+  if(thumbTools.some(t=>t.name===name))return (await import('./thumb-project.js')).thumbnailCall(name,args,DATA,process.env.STUDIO_CODEX_WORKSPACE);
+  if (name === 'model_views') return modelViews(args);
+  if (name === 'game_plan') return {content:[{type:'text',text:JSON.stringify(await gamePlan(args))}]};
+  if (name === 'game_probe_code') return {content:[{type:'text',text:JSON.stringify(gameProbe(args))}]};
   if (name === 'r6_motion_code') return { content: [{ type: 'text', text: JSON.stringify(r6MotionCode()) }] };
   if (name === 'motion_audit_code') {
     return { content: [{ type: 'text', text: JSON.stringify({
@@ -267,7 +279,8 @@ lines.on('line', async line => {
     if (request.method === 'ping') return respond({ result: {} });
     if (request.method === 'tools/list') return respond({ result: { tools } });
     if (request.method !== 'tools/call') return respond({ error: { code: -32601, message: 'Method not found' } });
-    const building = ['blender_build','blender_render_icon','blender_animate','texture_generate','texture_build'].includes(request.params.name);
+    const building = ['thumbnail_blender','blender_build','blender_render_icon','blender_animate','texture_generate','texture_build'].includes(request.params.name)
+      || (request.params.name==='thumbnail_studio'&&!!request.params.arguments?.stage);
     if (busy && building) throw new Error('A Blender build is already running');
     if (building) busy = true;
     try { respond({ result: await call(request.params.name, request.params.arguments || {}) }); }

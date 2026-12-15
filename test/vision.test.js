@@ -63,7 +63,7 @@ test('Result capture can follow the actual selected view without falsely claimin
  }finally{vision.close();}
 });
 
-async function fixture({capture,visualReview=true}={}){
+async function fixture({capture,visualReview=true,...options}={}){
  const cwd=await folder(),schema=path.join(cwd,'response.json');await fs.writeFile(schema,'{"type":"object"}');
  let hooks,turns=0,visionClosed=false;const calls=[],events=[],closed=[],shots=[];
  const emit=(method,params)=>hooks.onNotification(method,{threadId:'thread-A',...params});
@@ -73,12 +73,79 @@ async function fixture({capture,visualReview=true}={}){
   if(method==='turn/steer')return{turnId:params.expectedTurnId};if(method==='turn/interrupt'){emit('turn/completed',{turn:{id:params.turnId,status:'interrupted'}});return{};}throw Error(method);
  }};
  const vision={async capture(stage,preferred){shots.push({stage,preferred});if(capture)return capture(stage,shots.length);return{path:path.join(cwd,stage+'-'+shots.length+'.png'),stage,studioId:'s1'};},close(){visionClosed=true;}};
- const session=startCodexSession({cli:{file:'fake',prefix:[]},studio:'fake-studio',assets:'fake-assets',cwd,prompt:'Build a moody night garden; keep the night atmosphere',visualReview,responseSchema:schema,images:['user-reference.png'],threadId:'thread-A'},event=>events.push(event),result=>closed.push(result),{discoverMcp:async()=>[],createClient:(_,__,value)=>{hooks=value;return fake;},createVision:()=>vision});
+ const session=startCodexSession({cli:{file:'fake',prefix:[]},studio:'fake-studio',assets:'fake-assets',cwd,prompt:'Build a moody night garden; keep the night atmosphere',visualReview,responseSchema:schema,images:['user-reference.png'],threadId:'thread-A',...options},event=>events.push(event),result=>closed.push(result),{discoverMcp:async()=>[],createClient:(_,__,value)=>{hooks=value;return fake;},createVision:()=>vision});
  const final=(id,text)=>emit('item/completed',{item:{id,type:'agentMessage',phase:'final_answer',text:JSON.stringify({title:'Garden',response:text})}});
  const complete=(n,status='completed')=>emit('turn/completed',{turn:{id:'turn-'+n,status}});
  const edit=id=>emit('item/completed',{item:{id,type:'mcpToolCall',server:'Roblox_Studio',tool:'execute_luau',arguments:{studio_id:'s1'},result:{content:[{type:'text',text:'Edited'}]}}});
  return{session,calls,events,closed,shots,final,complete,edit,emit,get turns(){return turns;},get visionClosed(){return visionClosed;}};
 }
+
+test('An accepted GFX steer replaces the build review and uses only the new image',async()=>{
+ const f=await fixture();
+ try{
+  await until(()=>f.turns===1);
+  await f.session.steer({prompt:'YouTube thumbnail, Blender only',thumbnailPrompt:'GFX instructions',images:['latest.png']});
+  assert.match(f.calls.find(c=>c.method==='turn/steer').params.input[0].text,/GFX instructions/);
+  assert.ok(f.visionClosed);
+  const sceneId='b33dcafe-0000-0000-0000-000000000002';
+  f.emit('item/completed',{item:{id:'draft',type:'mcpToolCall',server:'studio_assets',tool:'thumbnail_blender',result:{content:[{type:'text',text:JSON.stringify({sceneId})}]}}});
+  f.final('first','draft');f.complete(1);
+  await until(()=>f.turns===2);
+  const input=f.calls.filter(c=>c.method==='turn/start')[1].params.input;
+  assert.match(input[0].text,/Blender-only/);
+  assert.doesNotMatch(input[0].text,/night garden/);
+  assert.equal(input[1].path,'latest.png');
+  assert.equal(input.length,4);
+  f.final('final','Checked');f.complete(2);
+  await until(()=>f.closed.length===1);
+  assert.equal(f.shots.length,1);
+ }finally{f.session.close();}
+});
+
+test('A transfer reminder does not consume the GFX review and a changed render gets one more check',async()=>{
+ const f=await fixture({visualReview:false,thumbnailPrompt:'GFX',prompt:'Make avatar art'});
+ try{
+  await until(()=>f.turns===1);
+  f.edit('stage');f.final('staged','staged');f.complete(1);
+  await until(()=>f.turns===2);
+  const inputs=()=>f.calls.filter(c=>c.method==='turn/start').at(-1).params.input;
+  assert.match(inputs()[0].text,/handoff/);
+  for(const n of [2,3,4]){
+   const sceneId='b33dcafe-0000-0000-0000-00000000000'+n;
+   f.emit('item/completed',{item:{id:'proof'+n,type:'mcpToolCall',server:'studio_assets',tool:'thumbnail_blender',arguments:{},result:{content:[{type:'text',text:JSON.stringify({sceneId,review:{transfer:{imported:6}}})}]}}});
+   f.final('answer'+n,'reviewed');f.complete(n);
+   if(n===4)break;
+   await until(()=>f.turns===n+1);
+   assert.match(inputs()[0].text,/avatar identity/);
+   assert.ok(inputs()[2].path.includes(sceneId));
+  }
+  await until(()=>f.closed.length===1);
+  assert.deepEqual(f.events.filter(e=>e.item?.type==='agent_message').map(e=>e.item.id),['answer4']);
+ }finally{f.session.close();}
+});
+
+test('A GFX draft gets one whole-frame review with current references before final response',async()=>{
+ const f=await fixture({visualReview:false,thumbnailPrompt:'GFX',prompt:'Make a cover'});
+ try{
+  await until(()=>f.turns===1);
+  const sceneId='b33dcafe-0000-0000-0000-000000000001';
+  const render=id=>f.emit('item/completed',{item:{id,type:'mcpToolCall',server:'studio_assets',tool:'thumbnail_blender',arguments:{},result:{content:[{type:'text',text:JSON.stringify({sceneId,quality:'draft'})}]}}});
+  render('first');
+  await f.session.steer({prompt:'Match this framing',images:['new.png']});
+  f.final('draft','Premature');f.complete(1);
+  await until(()=>f.turns===2);
+  const input=f.calls.filter(c=>c.method==='turn/start')[1].params.input;
+  assert.match(input[0].text,/whole frame/);
+  assert.match(input[0].text,/Match this framing/);
+  assert.equal(input[1].path,'new.png');
+  assert.ok(input[2].path.endsWith(path.join('thumbnail','renders',sceneId,'render.png')));
+  assert.ok(input[3].path.endsWith(path.join('thumbnail','renders',sceneId,'feed.png')));
+  render('second');f.final('verified','Reviewed');f.complete(2);
+  await until(()=>f.closed.length===1);
+  assert.equal(f.turns,2);
+  assert.deepEqual(f.events.filter(e=>e.item?.type==='agent_message').map(e=>e.item.id),['verified']);
+ }finally{f.session.close();}
+});
 
 test('Original final is held until same-thread image review completes, preserving atmosphere and reference images',async()=>{
  const f=await fixture();try{
@@ -156,6 +223,22 @@ test('A map style image attached during the turn remains available to the automa
   assert.match(review[0].text,/MAP REFERENCE REVIEW/);
   assert.match(review[0].text,/comparable player height/);
  }finally{f.session.stop();await until(()=>f.closed.length===1);}
+});
+
+test('Full game review keeps model and runtime checks even when a long request also mentions UI',async()=>{
+ const f=await fixture();
+ try {
+  await until(()=>f.turns===1);
+  await f.session.steer({prompt:'Создай игру про самолёт. '+ 'Детали. '.repeat(1000)+'Интерфейс магазина',images:[]});
+  f.edit('model-change');f.final('draft-game','Draft');f.complete(1);
+  await until(()=>f.turns===2);
+  const review=f.calls.filter(c=>c.method==='turn/start')[1].params.input[0].text;
+  assert.match(review,/MODEL REVIEW/);assert.match(review,/GAMEPLAY REVIEW/);
+  f.final('game-check','Done');f.complete(2);await until(()=>f.closed.length===1);
+  const answer=f.events.find(e=>e.item?.type==='agent_message').item;
+  assert.ok(answer.localNotesAfter.some(n=>n.en.includes('four-view')));
+  assert.ok(answer.localNotesAfter.some(n=>n.en.includes('client and server')));
+ } finally {f.session.close();}
 });
 
 test('Visual intent and history labels remain scoped and never persist image payloads',()=>{

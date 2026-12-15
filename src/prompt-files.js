@@ -10,7 +10,7 @@ export async function installPrompts(data, root) {
   const previous = await fs.readFile(registry, 'utf8').then(JSON.parse).catch(() => ({}));
   const state = {}, files = {};
   await fs.mkdir(folder, { recursive: true });
-  for (const name of ['roblox-builder.md', 'roblox-ui.md', 'roblox-animation.md', 'roblox-gameplay.md', 'roblox-vfx.md', 'roblox-assets.md', 'roblox-lighting.md']) {
+  for (const name of ['roblox-builder.md', 'roblox-gfx.md', 'roblox-ui.md', 'roblox-animation.md', 'roblox-gameplay.md', 'roblox-vfx.md', 'roblox-assets.md', 'roblox-lighting.md']) {
     const bundled = await fs.readFile(path.join(root, 'prompts', name), 'utf8');
     const file = path.join(folder, name);
     const current = await fs.readFile(file, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });

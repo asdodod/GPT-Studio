@@ -14,6 +14,7 @@ export async function runSmoke(window, workspace, output) {
   const initial = await js('window.appReady');
   assert.equal(initial?.ready, true, initial?.error);
   assert.equal(window.getTitle(), 'GPT Studio');
+  assert.equal(await js("!$('beta-badge').hidden"), /-beta(?:[.+]|$)/i.test(await js('state.version')));
   await fs.mkdir(output, { recursive: true });
   if (await js("$('setup').open")) {
     assert.equal(await js("document.documentElement.lang"), 'en');
@@ -126,6 +127,12 @@ export async function runSmoke(window, workspace, output) {
   assert.equal(await js("document.querySelectorAll('.model-option').length"), (await js('modelCatalog.length')) + 1);
   await js('openModelPicker()');
   await screenshot('gpt-studio-models');
+  if(await js('ocIds.length > 0')){
+    await js("$('model-search').value='opencode';renderModelPicker()");
+    assert.equal(await js("document.querySelectorAll('.model-option[data-open-code-model]').length"),await js("ocIds.length+1"));
+    await screenshot('opencode-models');
+    await js("$('model-search').value='';renderModelPicker()");
+  }
   const selectedModel = await js(`(async () => {
     const target = modelCatalog.find(m => m.model === 'gpt-6.3-astra')
       || modelCatalog.find(m => !isExternalModel(m.model));
@@ -146,6 +153,8 @@ export async function runSmoke(window, workspace, output) {
   assert.equal(workspace.settings.effort, selectedEffort);
   assert.equal(await js("document.getElementById('model-label').textContent.includes(state.settings.model) || modelCatalog.some(m => m.model === state.settings.model && document.getElementById('model-label').textContent.includes(m.name))"), true);
   const id = await js('newChat().then(() => state.current.id)');
+  assert.equal(await js("document.querySelector('#gfx-open,dialog#gfx')===null"),true);
+  assert.equal(await js("typeof document.getElementById('gfx-folder').onclick"),'function');
   // Exercise real OS clipboard formats, keyboard/paste handlers and the send pipeline.
   // Clipboard contents are snapshotted in memory and restored, never logged or saved.
   const savedClipboard = [];
@@ -285,6 +294,21 @@ export async function runSmoke(window, workspace, output) {
   assert.ok(await js("(() => {const r=document.getElementById('plan-image').getBoundingClientRect();return r.bottom<=innerHeight && r.top>=0;})()"));
   await screenshot('gpt-studio-working-plan');
   await js("document.querySelector('[data-close=\"plan-preview\"]').click()");
+  // Exercise the same image handoff as a finished MCP export, including the full-size preview.
+  const {project}=await import('./thumb-project.js');
+  const gfxDir=path.join(workspace.data,'workspaces',id);
+  for(const args of [{layers:[{id:'sky',type:'rect',gradient:['#233448','#78acd0']},{id:'label',type:'text',text:'GFX',size:300}]},{action:'export'}]){
+    const result=await project(workspace.data,gfxDir,args);
+    await workspace.recordEvent(chat,{type:'item.completed',item:{type:'mcp_tool_call',server:'studio_assets',tool:'thumbnail_edit',arguments:args,result}});
+  }
+  await js('refresh()');
+  await waitFor("document.querySelector('.gfx-card img')?.naturalWidth===960");
+  assert.equal(await js("document.querySelectorAll('.gfx-card').length"),1);
+  assert.equal(await js("document.querySelectorAll('.gfx-card footer button').length"),2);
+  await screenshot('gfx-in-chat');
+  await js("document.querySelector('.gfx-zoom').click()");
+  await waitFor("$('plan-preview').open && $('plan-image').naturalWidth===1920");
+  await js("$('plan-preview').close()");
   await js('openSettings()');
   assert.equal(await js("document.getElementById('settings').open"), true);
   await screenshot('gpt-studio-settings');
@@ -373,6 +397,7 @@ export async function runSmoke(window, workspace, output) {
     await client.connect();
     const tools = await client.request('tools/list');
     assert.ok(tools.tools.some(t => t.name === 'blender_build'));
+    assert.ok(tools.tools.some(t => t.name === 'thumbnail_blender'));
     assert.ok(tools.tools.every(tool => !tool.name.startsWith('short_')), 'Short video tools must be absent');
     for (const name of ['motion_audit_code','r6_motion_code']) assert.ok(tools.tools.some(t => t.name === name), 'Missing ' + name);
     const motionAudit = await client.request('tools/call', {name:'motion_audit_code',arguments:{actors:[{path:'Workspace.Actor'}]}});

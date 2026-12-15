@@ -1,6 +1,6 @@
 {
   "name": "gpt-studio",
-  "version": "0.2.2",
+  "version": "0.2.5-beta.1.1",
   "private": true,
   "type": "module",
   "main": "src/main.js",
@@ -36,6 +36,8 @@
     "files": [
       "src/**/*",
       "web/**/*",
+      "!web/designer.js",
+      "!web/designer.css",
       "assets/**/*",
       "prompts/**/*",
       "knowledge/handbook.json",
@@ -45,11 +47,18 @@
       "licenses/**/*"
     ],
     "asarUnpack": [
+      "assets/gpt-studio.ico",
+      "src/thumb-*",
+      "node_modules/**/*",
       "src/motion-audit.js",
       "src/motion-audit.luau",
       "src/r6-motion.js",
       "src/r6-motion.luau",
       "src/assets-mcp.js",
+      "src/model-views.js",
+      "src/game-plan.js",
+      "src/game-probe.js",
+      "src/studio-connection.js",
       "src/claude-mcp.cjs",
       "src/animation-craft.js",
       "src/animation-author.py",
@@ -119,8 +128,11 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@resvg/resvg-js": "^2.6.2",
     "@xmldom/xmldom": "^0.9.12",
+    "ag-psd": "^34.2.6",
+    "sharp": "^0.34.5",
     "three": "^0.180.0"
   }
 }

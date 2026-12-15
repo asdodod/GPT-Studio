@@ -9,7 +9,7 @@ export const PROVIDER_KEYS = {
   claude: 'ANTHROPIC_API_KEY'
 };
 export const OPENROUTER_DEFAULT = 'openai/gpt-5.6-sol';
-export const ACTIVE_PROVIDERS = ['codex', 'openrouter'];
+export const ACTIVE_PROVIDERS = ['codex', 'openrouter','opencode'];
 const deepseekEfforts = ['low', 'high', 'max'];
 export const PROVIDER_MODELS = [
   { model: 'deepseek/deepseek-flash', name: 'DeepSeek · V4 Flash', efforts: deepseekEfforts, defaultEffort: 'high', vision: true },
@@ -20,6 +20,7 @@ export const PROVIDER_MODELS = [
 const OPENROUTER_ID = /^[a-z\d][a-z\d._-]{0,99}\/[a-z\d][a-z\d._:-]{0,149}$/i;
 
 export function validateProviderSettings(values) {
+  if ('openCodeModel' in values && (typeof values.openCodeModel!=='string'||values.openCodeModel&&!/^[\w.-]+\/[\w./:-]{1,200}$/.test(values.openCodeModel)))throw Error('OpenCode model must use provider/model');
   if ('model' in values && (typeof values.model !== 'string' || !(
     /^[a-zA-Z0-9._-]{0,100}$/.test(values.model) || PROVIDER_MODELS.some(entry => entry.model === values.model)
   ))) throw new Error('Invalid model name');
@@ -36,11 +37,12 @@ export function providerSelection(settings, chat = {}) {
     const [provider, model] = selected.split('/');
     return { id: selected, provider, model, vision: matched.vision, effort: matched.efforts.includes(settings.effort) ? settings.effort : matched.defaultEffort };
   }
+  if(selected==='opencode')return {id:selected,provider:selected,model:chat.providerSelection?.model??settings.openCodeModel??'',vision:true};
   if (selected === 'openrouter') {
     const model = chat.providerSelection?.model || settings.openRouterModel || OPENROUTER_DEFAULT;
     return { id: selected, provider: selected, model, vision: chat.providerSelection?.vision ?? settings.openRouterVision, effort: undefined };
   }
-  const model = /^[a-zA-Z0-9._-]{0,100}$/.test(settings.model || '') && settings.model !== 'openrouter' ? settings.model : '';
+  const model = /^[a-zA-Z0-9._-]{0,100}$/.test(settings.model || '') && !['openrouter','opencode'].includes(settings.model) ? settings.model : '';
   return { id: model, provider: 'codex', model, vision: true, effort: settings.effort };
 }
 

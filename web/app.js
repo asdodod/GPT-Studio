@@ -27,6 +27,56 @@ function planCard(artifact){
   planImage(artifact.id).then(src=>{if(img.isConnected)img.src=src;}).catch(()=>{if(row.isConnected)row.append(element('p',t('imageUnavailable'),'error-text'));});
   return row;
 }
+const gfxImages=new Map();
+$('gfx-folder').onclick=async()=>{
+  const button=$('gfx-folder'),ru=uiLanguage==='ru';
+  const label=button.textContent;
+  button.disabled=true;
+  button.textContent=ru?'Индексация…':'Indexing…';
+  try{
+    const result=await invoke('designer',{op:'folder'});
+    button.textContent=result?result.count+(ru?' материалов · пропущено ':' assets · skipped ')+result.skipped:label;
+  }catch(error){button.textContent=label;showSettingsError(error)}
+  finally{button.disabled=false}
+};
+function gfxCard(chatId,artifact){
+  const {id,format,exported}=artifact;
+  const read=action=>invoke('gfx-file',{chatId,id,action});
+  const row=element('article',undefined,'gfx-card'+(format==='icon'?' square':''));
+  const button=element('button',undefined,'gfx-zoom');
+  const img=element('img');img.alt='Roblox GFX';
+  img.width=format==='icon'?512:960;img.height=format==='icon'?512:540;
+  button.append(img);
+  const footer=element('footer');
+  const draft=artifact.sceneId&&artifact.quality==='draft'&&!exported;
+    const direct=artifact.quality==='final'&&artifact.sceneId&&id===format+'-'+artifact.sceneId.replaceAll('-','').slice(0,20);
+  const title=draft?'Blender · '+(format==='icon'?'320 × 320':'768 × 432'):format==='icon'?'Roblox · 512 × 512':format==='scene'?'Roblox Studio':(format==='youtube'?'YouTube':'Roblox')+' · 1920 × 1080';
+  const missing=artifact.missing?(uiLanguage==='ru'?' · Пропущено ':' · Omitted ')+artifact.missing:'';
+  const plate=artifact.plate?(uiLanguage==='ru'?' · 2D-слой':' · 2D layer'):'';
+  footer.append(element('span',title+(exported||artifact.quality==='final'?'':uiLanguage==='ru'?' · Черновик':' · Draft')+plate+missing));
+    for(const action of [...(artifact.sceneId?['blend']:[]),...(exported?['png','psd']:direct?['png']:[])]){
+    const file=element('button',action.toUpperCase());
+    file.title=uiLanguage==='ru'?'Показать файл в папке':'Show file in folder';
+    file.onclick=()=>read(action).catch(showError);footer.append(file);
+  }
+  button.onclick=async()=>{
+    try{
+        const source=exported||direct?await read('full'):img.src;
+      $('plan-title').textContent=title;$('plan-image').alt='Roblox GFX';$('plan-image').src=source;
+      $('plan-preview').showModal();
+    }catch(e){showError(e)}
+  };
+  row.append(button,footer);
+  const key=chatId+'/'+id;
+  if(!gfxImages.has(key)){
+    gfxImages.set(key,read('preview'));
+    if(gfxImages.size>16)gfxImages.delete(gfxImages.keys().next().value);
+  }
+  gfxImages.get(key).then(source=>{if(img.isConnected)img.src=source}).catch(()=>{
+    gfxImages.delete(key);if(row.isConnected)button.replaceWith(element('p',t('imageUnavailable'),'muted'));
+  });
+  return row;
+}
 function shortCard(chatId, artifact) {
   const row = element('article', undefined, 'plan-card');
   const play = element('button', t('playShort'), 'button');
@@ -203,6 +253,16 @@ function renderConversation() {
   }
   $('messages').replaceChildren(); $('chat-title').textContent = chatTitle(chat); $('welcome').hidden = !!chat?.messages.length;
   const messages=chat?.messages||[];
+  // Keep just the latest proof of each format per request, even across progress messages.
+  const visibleGfx=new Set(),formats=new Set();
+  for(let i=messages.length-1;i>=0;i--){
+    const entry=messages[i];
+    if(entry.role==='user'&&!entry.correction){formats.clear();continue}
+    if(entry.artifact?.type!=='gfx')continue;
+    const format=entry.artifact.format;
+    if(!formats.has(format)&&(format!=='scene'||!formats.size))visibleGfx.add(entry.id);
+    formats.add(format);
+  }
   for (let index=0;index<messages.length;index++) {
     const message=messages[index];
     if(message.role==='tool'||message.role==='reasoning'){
@@ -210,6 +270,7 @@ function renderConversation() {
       while(['tool','reasoning'].includes(messages[index+1]?.role))group.push(messages[++index]);
       for(const item of group)seenMessages.add(item.id);
       $('messages').append(actionGroup(group,expandedGroups,expandedActions));
+      for(const item of group)if(visibleGfx.has(item.id))$('messages').append(gfxCard(chat.id,item.artifact));
       const plan=group.findLast(item=>item.artifact?.type==='environment-plan');
       if(plan)$('messages').append(planCard(plan.artifact));
       for (const item of group) if (item.artifact?.type === 'short-video') $('messages').append(shortCard(chat.id, item.artifact));
@@ -249,11 +310,11 @@ function updateBusy() {
   $('working-label').textContent = seconds > 0 ? t('providerWaiting',{seconds}) : t('thinking');
   const id = modelForChat();
   const selected = modelCatalog.find(m => m.model === id);
-  const label = id === 'openrouter' ? 'OpenRouter · ' + (state.current?.providerSelection?.model || state.settings.openRouterModel)
+  const label = id==='opencode'? ('OpenCode · '+(currentOcModel() || t('defaultModel'))) : id === 'openrouter' ? 'OpenRouter · ' + (state.current?.providerSelection?.model || state.settings.openRouterModel)
     : modelDisplayName(id, selected?.name);
-  $('model-label').textContent = label + (id === 'openrouter' ? '' : ' · ' + t(effortForModel(selected)));
+  $('model-label').textContent = label + (['opencode','openrouter'].includes(id) ? '' : ' · ' + t(effortForModel(selected)));
 }
-const isExternalModel = id => id === 'openrouter' || !!id?.includes('/');
+const isExternalModel = id => ['opencode','openrouter'].includes(id) || !!id?.includes('/');
 function modelForChat() {
   const pinned = state.current?.providerSelection?.id;
   if (pinned) return pinned;
@@ -341,6 +402,11 @@ function renderStatus() {
   if (!$('studio-result').hidden && !activeNotices.has('studio-result')) {
     $('studio-result').textContent = t(state.studioChecking ? 'studioChecking' : state.studioConnected ? 'studioConnected' : 'studioWaiting');
   }
+  $('oc-login').hidden=!s.providers?.opencode?.installed;
+  $('oc-model').value=state.settings.openCodeModel||'';
+  $('oc-list').value=$('oc-model').value;
+  $('oc-status').textContent=(s.providers?.opencode?.installed?'OpenCode CLI · '+(uiLanguage==='ru'?'установлен':'installed'):t('OPENCODE_NOT_INSTALLED'))+' · opencode auth login';
+  $('gfx-folder').textContent=uiLanguage==='ru'?'Добавить папку':'Add asset folder';
   $('openrouter-model').value = state.settings.openRouterModel || '';
   $('openrouter-vision').checked = !!state.settings.openRouterVision;
   renderProviderStatus();
@@ -378,25 +444,59 @@ async function checkStudio() {
   finally { state.studioChecking = false; renderStatus(); }
 }
 function closeModelPicker() { $('model-picker').hidden = true; $('model-label').setAttribute('aria-expanded', 'false'); }
+let ocIds=[], ocLastLoad=0;
+function currentOcModel(){
+  return state.current?.providerSelection?.id==='opencode' ? state.current.providerSelection.model??'' : state.settings.openCodeModel||'';
+}
+function showOcModels(){
+  const selected=currentOcModel(),configured=state.settings.openCodeModel||'';
+  const ids=[...new Set(['',...ocIds,selected,configured])];
+  const rows=ids.map(id=>({model:'opencode',name:id||t('defaultModel'),openCodeModel:id}));
+  const others=modelCatalog.filter(m=>m.model!=='opencode');
+  modelCatalog=modelForChat()==='opencode'?[...rows,...others]:[...others,...rows];
+  $('oc-list').replaceChildren(...ids.map(id=>new Option(id||t('defaultModel'),id)));
+  $('oc-list').value=configured;
+  $('oc-suggestions').replaceChildren(...ocIds.map(id=>new Option(id,id)));
+}
+async function loadOcModels(refresh=false){
+  if(!refresh&&ocLastLoad&&Date.now()-ocLastLoad<300000)return;
+  if(state.status.providers?.opencode?.installed||refresh){
+    const ids=await invoke('opencode-models',{refresh});
+    ocIds=ids;ocLastLoad=ids.length?Date.now():0;
+  }
+  showOcModels();renderModelPicker();
+}
 function renderModelPicker() {
   const currentModel = modelForChat();
   $('model-list').replaceChildren();
+  const term=$('model-search').value.trim().toLowerCase();
   for (const model of [{ model: '', name: t('defaultModel') }, ...modelCatalog]) {
+    const oc=model.model==='opencode';
+    if(term&&!(model.model+' '+model.name).toLowerCase().includes(term))continue;
+    const checked=currentModel===model.model&&(!oc||currentOcModel()===model.openCodeModel);
     const button = element('button', undefined, 'model-option'); button.type = 'button'; button.dataset.model = model.model;
-    button.setAttribute('role', 'menuitemradio'); button.setAttribute('aria-checked', String(currentModel === model.model));
-    const name = model.model === 'openrouter' && state.current?.providerSelection?.model ? 'OpenRouter · ' + state.current.providerSelection.model : modelDisplayName(model.model, model.name);
-    const label = element('span', name); if (model.isDefault) label.append(element('small', t('recommended')));
-    button.append(label, element('span', currentModel === model.model ? '✓' : ''));
+    button.setAttribute('role', 'menuitemradio'); button.setAttribute('aria-checked', String(checked));
+    if(oc)button.dataset.openCodeModel=model.openCodeModel;
+    const name = model.model === 'openrouter' && state.current?.providerSelection?.id==='openrouter' && state.current.providerSelection.model ? 'OpenRouter · ' + state.current.providerSelection.model : modelDisplayName(model.model, model.name);
+    const label = element('span', name); if(oc)label.append(element('small','OpenCode')); if (model.isDefault) label.append(element('small', t('recommended')));
+    button.append(label, element('span', checked ? '✓' : ''));
     button.onclick = () => selectModel(model).catch(showError); $('model-list').append(button);
   }
   const selected = modelCatalog.find(m => m.model === currentModel) || (!currentModel ? modelCatalog.find(m => m.isDefault) : undefined);
   const efforts = selected?.efforts?.length ? selected.efforts : ['low','medium','high','xhigh'];
-  $('model-effort').parentElement.hidden = currentModel === 'openrouter';
+  $('model-effort').parentElement.hidden = ['opencode','openrouter'].includes(currentModel);
   $('model-effort').replaceChildren(...efforts.map(e => { const o = element('option', t(e)); o.value = e; return o; }));
   $('model-effort').value = efforts.includes(state.settings.effort) ? state.settings.effort : selected?.defaultEffort || efforts[0];
 }
 async function selectModel(model) {
   const current = modelForChat();
+  if(model.model==='opencode'&&(!state.current?.messages?.length||current==='opencode')){
+    const openCodeModel=model.openCodeModel||'';
+    if(state.current?.messages?.length){
+      state.current=await invoke('chat-update',{id:state.current.id,values:{openCodeModel}});
+    }else state.settings=await invoke('settings-save',{model:'opencode',openCodeModel});
+    showOcModels();clearError();updateBusy();renderModelPicker();closeModelPicker();$('prompt').focus();return;
+  }
   if (state.current?.messages?.length && (isExternalModel(current) || isExternalModel(model.model))) {
     closeModelPicker();
     if (current !== model.model) throw new Error('PROVIDER_NEW_CHAT');
@@ -407,13 +507,16 @@ async function selectModel(model) {
   updateBusy(); renderModelPicker(); closeModelPicker(); $('prompt').focus();
 }
 async function openModelPicker(refresh = false) {
+  if($('model-picker').hidden)$('model-search').value='';
+  showOcModels();
+  const oc=loadOcModels(refresh).catch(()=>{});
   $('model-picker').hidden = false; $('model-label').setAttribute('aria-expanded', 'true');
   const rect = $('model-label').getBoundingClientRect();
   $('model-picker').style.left = Math.max(8, Math.min(rect.left, innerWidth - 318)) + 'px'; $('model-picker').style.bottom = (innerHeight - rect.top + 10) + 'px';
   $('model-picker').style.maxHeight = Math.min(610, rect.top - 20) + 'px';
   renderModelPicker(); if (modelLoading || (modelCatalogLoaded && !refresh)) return;
   modelLoading = true; activeNotices.delete('models-status'); $('models-status').textContent = t('loading'); $('models-refresh').disabled = true;
-  try { modelCatalog = await invoke('models-list', { refresh }); modelCatalogLoaded = true; renderModelPicker(); updateBusy(); $('models-status').textContent = modelCatalog.length ? '' : t('emptyCatalog'); }
+  try { modelCatalog = await invoke('models-list', { refresh }); showOcModels();modelCatalogLoaded = true; renderModelPicker();await oc; updateBusy(); $('models-status').textContent = modelCatalog.length ? '' : t('emptyCatalog'); }
   catch (e) { showNotice('models-status', e); }
   finally { modelLoading = false; $('models-refresh').disabled = false; }
 }
@@ -496,6 +599,8 @@ $('openrouter-model').onchange = async () => {
   } catch (error) { showSettingsError(error); }
 };
 $('openrouter-vision').onchange = () => savePreferences({ openRouterVision: $('openrouter-vision').checked }).catch(showError);
+$('model-search').oninput=renderModelPicker;
+$('oc-list').onchange=()=>{$('oc-model').value=$('oc-list').value;return $('oc-model').onchange()};
 $('model-label').onclick = () => { if ($('model-picker').hidden) openModelPicker().catch(showError); else closeModelPicker(); };
 $('models-refresh').onclick = () => openModelPicker(true).catch(showError);
 $('model-effort').onchange = () => savePreferences({ effort: $('model-effort').value }).catch(showError);
@@ -595,6 +700,7 @@ function renderSetup() {
   $('setup-key').placeholder = key.saved ? t('keySaved') : key.environment ? t('keyEnvironment') : 'sk-or-…';
   $('setup-codex').disabled = setupWaiting || setupSaving;
   $('setup-codex').textContent = t(setupWaiting ? 'loginBrowser' : state.status.auth.loggedIn ? 'setupExisting' : 'setupCodex');
+  $('setup-opencode').hidden=!state.status.providers?.opencode?.installed;
   $('setup-router').textContent = t(key.saved || key.environment ? 'setupUseRouter' : 'setupRouter');
   $('setup-later').textContent = t(router ? 'setupBack' : 'setupLater');
   for (const id of ['setup-save','setup-router','setup-later']) $(id).disabled = setupSaving;
@@ -638,6 +744,12 @@ $('setup-language').onclick = event => {
   renderSetup();
   showNotice('setup-error', null);
 };
+$('oc-login').onclick=async()=>{
+  $('oc-login').disabled=true;
+  try{await invoke('opencode-login');await loadOcModels(true);$('oc-status').textContent=t('connected')}catch(e){showSettingsError(e)}finally{$('oc-login').disabled=false}
+};
+$('setup-opencode').onclick=()=>finishSetup({model:'opencode'});
+$('oc-model').onchange=async()=>{try{await savePreferences({openCodeModel:$('oc-model').value.trim()});modelCatalogLoaded=false;showOcModels();updateBusy()}catch(e){showSettingsError(e)}};
 $('setup-router').onclick = () => {
   setupWaiting = false;
   showNotice('setup-error', null);
@@ -745,9 +857,13 @@ api.onEvent(event => {
 setLanguage('en');
 window.appReady = (async () => {
   try {
-    Object.assign(state, await invoke('bootstrap')); applyTheme(); setLanguage(state.settings.language); renderStatus(); renderChats();
+    Object.assign(state, await invoke('bootstrap'));
+    $('beta-badge').hidden = !/-beta(?:[.+]|$)/i.test(state.version || '');
+    $('beta-badge').title = 'GPT Studio ' + state.version;
+    applyTheme(); setLanguage(state.settings.language); renderStatus(); renderChats();
     if (state.chats.length) await openChat(state.chats[0].id); else renderConversation();
     if (!state.settings.setupComplete) openSetup();
+    loadOcModels().catch(()=>{});
     return { ready: true, chatCount: state.chats.length, codexDetected: !!state.status.cli };
   } catch (e) { showError(e); return { ready: false, error: e.message }; }
 })();

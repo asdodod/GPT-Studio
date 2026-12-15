@@ -14,14 +14,26 @@ function studioList(result) {
   throw new Error('STUDIO_DISCOVERY_FAILED');
 }
 
-export async function discoverStudioWindows(client, { wait = delay } = {}) {
+// Only an unambiguous, successful discovery can replace another lookup.
+// Do not inject place names or tool output into provider instructions.
+export function discoveredEditStudio(item) {
+  if(item?.server!=='Roblox_Studio'||item.tool!=='list_roblox_studios'||
+      item.error||item.status==='failed'||!item.result)return;
+  let studios;
+  try { studios=studioList(item.result); } catch { return; }
+  if(studios.length!==1)return;
+  const studio=studios[0];
+  if(studio?.mode==='Edit'&&typeof studio.id==='string'&&/^[a-z\d_-]{1,100}$/i.test(studio.id))return studio.id;
+}
+
+export async function discoverStudioWindows(client, { wait = delay, studioId } = {}) {
   // A fresh MCP process can accept requests before it discovers open Studio windows.
   const pauses = [0, 400, 800, 1200, 1500, 1800];
   for (const pause of pauses) {
     if (pause) await wait(pause);
     const result = await client.request('tools/call', { name: 'list_roblox_studios', arguments: {} });
     const windows = studioList(result);
-    if (windows.length) return windows;
+    if (studioId ? windows.some(s => s.id === studioId) : windows.length) return windows;
   }
   return [];
 }

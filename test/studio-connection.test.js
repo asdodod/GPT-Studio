@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discoverStudioWindows, ensureStudioTools} from '../src/studio-connection.js';
+import {discoverStudioWindows, ensureStudioTools, discoveredEditStudio} from '../src/studio-connection.js';
+import {mapResponsesRequest} from '../src/responses-bridge.js';
 import {startCodexSession} from '../src/codex-session.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -57,6 +58,60 @@ test('Session with a partial Studio catalog never sends turn/start to a model',a
  }};
  const session=startCodexSession({cli:{file:'fake',prefix:[]},studio:'fake',assets:'fake',threadId:'existing',cwd,prompt:'Fix the game',responseSchema:schema},()=>{},result=>closed.push(result),{discoverMcp:async()=>[],createClient:()=>fake});
  try{for(let i=0;i<250&&!closed.length;i++)await new Promise(r=>setTimeout(r,5));assert.equal(closed.length,1);assert.equal(closed[0].code,1);assert.equal(closed[0].messageKey,'STUDIO_CATALOG_INCOMPLETE');assert.equal(turns,0);assert.equal(reloads,1);}finally{session.close();}
+});
+
+test('Studio discovery only reuses a single valid Edit window',()=>{
+  const item={tool:'list_roblox_studios',server:'Roblox_Studio',status:'completed'};
+  const place={id:'window-1',mode:'Edit',name:'Untrusted text'};
+  const from=studios=>discoveredEditStudio({...item,result:{structuredContent:{studios}}});
+  assert.equal(from([place]),'window-1');
+  for(const list of [[],[place,place],[{...place,mode:'Play'}],[{...place,id:'bad"\ntext'}]])assert.equal(from(list),undefined);
+  assert.equal(discoveredEditStudio({...item,result:{isError:true,structuredContent:{studios:[place]}}}),undefined);
+});
+
+test('OpenRouter reuses a verified place across progress, restores lookup on a correction and a closed place',async t=>{
+  const cwd=await fs.mkdtemp(path.join((await import('node:os')).tmpdir(),'router-studio-'));
+  const schema=path.join(cwd,'schema.json');
+  await fs.writeFile(schema,'{}');
+  const namespace='mcp__Roblox_Studio';
+  const methods=['list_roblox_studios','get_studio_state','execute_luau'];
+  const body={instructions:'Original',tools:[{type:'namespace',name:namespace,tools:methods.map(name=>({name,type:'function'}))}],
+    input:[{type:'function_call',name:methods[0],call_id:'call1',namespace},{type:'function_call_output',call_id:'call1',output:'result'}]};
+  let notify, getStudio, seq=0;
+  const ready=Promise.withResolvers();
+  const session=startCodexSession({cli:{file:'fake',prefix:[]},provider:'openrouter',studio:'fake',model:'test/model',env:{},cwd,prompt:'Inspect',assets:'fake',responseSchema:schema},()=>{},()=>{},{
+    discoverMcp:async()=>[],
+    createResponsesBridge:async(_,key,opts)=>{getStudio=opts.getStudio;return {endpoint:'http://127.0.0.1',token:'test',close(){}};},
+    createClient:(_,args,hooks)=>{
+      notify=hooks.onNotification;
+      return {close(){},notify(){},async request(method){
+        if(method==='initialize')return {};
+        if(method==='thread/start')return {thread:{id:'t'}};
+        if(method==='mcpServerStatus/list')return fixture([full]).request(method,{});
+        if(method==='turn/start'){ready.resolve();return {turn:{id:'turn'}};}
+        if(method==='turn/steer')return {turnId:'turn'};
+        throw Error(method);
+      }};
+    }
+  });
+  t.after(async()=>{session.close();await fs.rm(cwd,{recursive:true,force:true,maxRetries:5})});
+  await ready.promise;
+  const request=()=>mapResponsesRequest(body,'openrouter',getStudio()).body;
+  const tool=name=>notify('item/completed',{threadId:'t',item:{id:String(++seq),type:'mcpToolCall',server:'Roblox_Studio',tool:name,
+    result:{content:[{type:'text',text:JSON.stringify({studios:[{id:'place-1',mode:'Edit',name:'Untrusted text'}]})}]}}});
+  assert.equal(request().tools.length,3);
+  tool(methods[0]);
+  assert.deepEqual(request().tools.map(t=>t.name),methods.slice(1).map(s=>namespace+'__'+s));
+  assert.match(request().instructions,/^Original.*studio_id="place-1"/s);
+  assert.doesNotMatch(request().instructions,/Untrusted text/);
+  assert.equal(request().input[0].name,namespace+'__'+methods[0]);
+  assert.deepEqual(request().input[1],body.input[1]);
+  tool(methods[1]);
+  assert.equal(request().tools.length,2);
+  await session.steer({prompt:'Switch places'});
+  assert.equal(request().tools.length,3);
+  tool(methods[0]);tool('close_place');
+  assert.equal(request().tools.length,3);
 });
 
 test('OpenRouter stops identical Studio discovery loops but permits progress between calls',async t=>{

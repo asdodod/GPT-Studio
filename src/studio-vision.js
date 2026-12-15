@@ -3,8 +3,12 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { McpClient } from './mcp-client.js';
 import { isUiDesignTask } from './design-system.js';
+import { gameFocus } from './game-review.js';
+import { discoverStudioWindows } from './studio-connection.js';
 
 export function needsVisualReview(text = '', hasImage = false) {
+ const focus=gameFocus(text);
+ if(focus.full||focus.model||focus.realism)return true;
  return hasImage || isUiDesignTask(text) || /\b(map|scene|environment|lighting|light|vfx|gui|hud|menu|model|mesh|animation|foliage|build|design|stairs?|doors?|windows?|furniture|roof|terrain|texture|material)\b|карт[аыуе]|сцен|свет|освещ|атмосфер|построй|интерьер|экстерьер|дизайн|интерфейс|меню|эффект|меш|модел|дерев|растен|анимац|геометр|лестниц|ступен|двер|окон|окно|крыш|мебел|стул|стол|текстур|материал|ландшафт/i.test(text);
 }
 export function isEnvironmentReferenceRequest(text = '') {
@@ -23,9 +27,7 @@ export class StudioVision {
  async capture(stage,preferredStudio,preferredPose) {
   if(this.closed)throw new Error('Visual capture cancelled');
   if(!this.client){this.client=this.createClient(this.file);try{await this.client.connect();}catch(error){this.client.close();this.client=null;throw error;}}
-  const available=await this.client.request('tools/call',{name:'list_roblox_studios',arguments:{}});
-  if(available.isError)throw new Error(textOf(available));
-  const studios=JSON.parse(textOf(available)).studios || [];
+  const studios=await discoverStudioWindows(this.client,{studioId:preferredStudio});
   const selected=preferredStudio?studios.find(studio=>studio.id===preferredStudio):studios.length===1?studios[0]:null;
   if(!selected)throw new Error(studios.length>1?'Select the intended Studio through its tools before automatic capture':'The intended Studio is not connected');
   const studio_id=selected.id;

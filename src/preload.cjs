@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const channels = new Set(['bootstrap', 'status', 'models-list', 'chat-data-open', 'studio-check', 'chat-create', 'chat-get', 'chat-list', 'chat-update', 'chat-delete', 'chat-send', 'chat-stop', 'settings-save', 'clipboard-read', 'file-pick', 'attachment-discard', 'blender-pick', 'auth-login', 'assets-list', 'asset-open', 'asset-model', 'link-open', 'builder-open', 'design-open']);
+channels.add('gfx-file');
+channels.add('designer');
+channels.add('opencode-login');
+channels.add('opencode-models');
 channels.add('asset-image');
 channels.add('window-control');
 channels.add('logs-open');

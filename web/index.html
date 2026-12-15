@@ -7,7 +7,7 @@
 </head>
 <body>
   <aside id="sidebar">
-    <div class="brand"><img src="../assets/gpt-studio.png" alt="" width="25" height="25"><span>GPT Studio</span><button id="sidebar-close" class="icon mobile" data-i18n-label="close">‹</button></div>
+    <div class="brand"><img src="../assets/gpt-studio.png" alt="" width="25" height="25"><span>GPT Studio</span><span id="beta-badge" hidden>Beta</span><button id="sidebar-close" class="icon mobile" data-i18n-label="close">‹</button></div>
     <button id="new-chat" class="nav-button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="newChat"></span><kbd>Ctrl N</kbd></button>
     <label class="search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input id="search" data-i18n-placeholder="search" aria-label="Search"></label>
     <div class="sidebar-scroll"><div class="section-label" data-i18n="chats"></div><div id="chat-list"></div></div>
@@ -40,6 +40,7 @@
       <div id="setup-choice">
         <button class="button primary" id="setup-codex"></button>
         <button class="button" id="setup-router">OpenRouter</button>
+        <button class="button" id="setup-opencode" hidden>OpenCode</button>
       </div>
       <form id="setup-form" hidden>
         <label><span data-i18n="apiKey"></span>
@@ -92,6 +93,7 @@
         <div class="setting-row"><strong data-i18n="logs"></strong><button id="logs-open" class="button" data-i18n="openFolder"></button></div>
         <div class="setting-row"><strong data-i18n="history"></strong><button id="history-open" class="button" data-i18n="openFolder"></button></div>
       </section>
+      <div class="setting-row"><span>Roblox GFX</span><button class="button" id="gfx-folder"></button></div>
       <details class="setting-section" id="render-settings"><summary data-i18n="renderSettings"></summary>
         <label class="setting-row"><strong data-i18n="renderPreset"></strong><select id="render-preset"><option value="studio" data-i18n="renderStudio"></option><option value="vivid" data-i18n="renderVivid"></option><option value="clean" data-i18n="renderClean"></option></select></label>
         <label class="setting-row"><strong data-i18n="renderLighting"></strong><select id="render-lighting"><option value="auto" data-i18n="renderAuto"></option><option value="soft" data-i18n="renderSoft"></option><option value="crisp" data-i18n="renderCrisp"></option><option value="rim" data-i18n="renderRim"></option><option value="flat" data-i18n="renderFlat"></option></select></label>
@@ -105,6 +107,13 @@
       <pre id="auth-log" class="diagnostic" hidden></pre>
       </div>
       <section id="provider-settings" role="tabpanel" aria-labelledby="settings-providers-tab" hidden>
+        <div class="provider-setting">
+          <strong>OpenCode CLI</strong><p class="muted" id="oc-status"></p>
+          <label class="setting-row"><span data-i18n="model"></span><input id="oc-model" list="oc-suggestions" type="text" placeholder="provider/model" maxlength="200" spellcheck="false"></label>
+          <datalist id="oc-suggestions"></datalist>
+          <label class="setting-row"><span>OpenCode</span><select id="oc-list"></select></label>
+          <div class="links"><button type="button" id="oc-login" data-i18n="login"></button><button type="button" data-link="opencode">OpenCode ↗</button></div>
+        </div>
         <div class="provider-setting" id="deepseek-settings" hidden>
           <strong>DeepSeek</strong><p class="muted" id="deepseek-status"></p>
           <div class="provider-key-row"><input id="deepseek-key" type="password" autocomplete="off" data-i18n-placeholder="apiKey"><button type="button" class="button" data-provider-save="deepseek" data-i18n="saveKey"></button><button type="button" class="button" data-provider-clear="deepseek" data-i18n="clearKey" hidden></button></div>
@@ -125,7 +134,7 @@
   <dialog id="rename"><div class="dialog-header"><h2 data-i18n="chatName"></h2><button class="icon" data-close="rename">×</button></div><form id="rename-form" class="dialog-body"><input id="rename-input" maxlength="100" required><div class="dialog-footer"><button class="button primary" data-i18n="save"></button></div></form></dialog>
   <dialog id="delete-confirm"><div class="dialog-header"><h2 data-i18n="deleteTitle"></h2><button class="icon" data-close="delete-confirm">×</button></div><div class="dialog-body"><p class="muted" data-i18n="deleteBody"></p></div><div class="dialog-footer"><button class="button" data-close="delete-confirm" data-i18n="cancel"></button><button id="delete-confirm-button" class="button danger" data-i18n="delete"></button></div></dialog>
   <div id="menu" class="popover" hidden><button id="rename-chat" data-i18n="rename"></button><button id="delete-chat" class="error-text" data-i18n="delete"></button></div>
-  <section id="model-picker" class="model-popover" role="dialog" data-i18n-label="model" hidden><div class="model-picker-header"><span data-i18n="model"></span><button id="models-refresh" class="icon" data-i18n-title="refresh">↻</button></div><div id="model-list" role="menu"></div><p id="models-status" class="muted"></p><label class="model-effort-row"><span data-i18n="effort"></span><select id="model-effort"></select></label></section>
+  <section id="model-picker" class="model-popover" role="dialog" data-i18n-label="model" hidden><div class="model-picker-header"><span data-i18n="model"></span><button id="models-refresh" class="icon" data-i18n-title="refresh">↻</button></div><input id="model-search" type="search" autocomplete="off" data-i18n-placeholder="search" data-i18n-label="search"><div id="model-list" role="menu"></div><p id="models-status" class="muted"></p><label class="model-effort-row"><span data-i18n="effort"></span><select id="model-effort"></select></label></section>
   <dialog id="plan-preview" class="plan-dialog"><div class="dialog-header"><h2 id="plan-title"></h2><button class="icon" data-close="plan-preview" data-i18n-title="close">×</button></div><img id="plan-image" alt=""></dialog>
   <script src="i18n.js"></script><script src="app.js"></script>
 </body>
